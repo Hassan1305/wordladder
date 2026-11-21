@@ -16,6 +16,15 @@ export function Onboard({ uid, onReady }: { uid: string; onReady: (p: Profile) =
     }
   };
 
+  const demoCode = import.meta.env.VITE_DEMO_INVITE_CODE as string | undefined;
+  const explore = async () => {
+    try {
+      onReady(await joinCircle(uid, demoCode!, 'Visitor', 'demo'));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const join = async () => {
     try {
       onReady(await joinCircle(uid, code, name.trim() || 'Family'));
@@ -32,6 +41,12 @@ export function Onboard({ uid, onReady }: { uid: string; onReady: (p: Profile) =
         <div className="actions">
           <button className="primary big" onClick={start}>🙋 I want help finding words</button>
           <button onClick={() => setMode('join')}>👪 I’m family</button>
+          {demoCode && (
+            <button className="quiet" onClick={explore}>
+              👀 Explore a demo account
+              <small>Two weeks of a made-up user’s stuck words, wins and a ready practice deck.</small>
+            </button>
+          )}
         </div>
       ) : (
         <div className="actions">

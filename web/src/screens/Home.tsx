@@ -12,7 +12,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
   const [showSettings, setShowSettings] = useState(false);
   if (!profile) return null;
   const p = profile.prefs;
-  const survivor = profile.role === 'survivor';
+  const survivor = profile.role !== 'family';
 
   const prepare = async () => {
     setModel('Getting the on-device model ready…');

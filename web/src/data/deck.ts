@@ -1,0 +1,53 @@
+// Builds the evening practice deck in the cloud from a list of stuck words.
+// Shared by the Practice screen and the demo seed script.
+import { buildLadder, InferenceMode } from '../ai/hybrid';
+import { generateIllustration, generateSpeech } from '../ai/cloudMedia';
+import { shrinkImage } from '../lib/image';
+import { resolveDeckAsset, saveDeck, saveDeckAsset, todayKey, type DeckCard } from './store';
+
+export interface DeckWord {
+  word: string;
+  visual?: string | null;
+  category?: string | null;
+}
+
+export async function buildDeck(
+  circleId: string,
+  words: DeckWord[],
+  onProgress?: (msg: string) => void,
+  date = todayKey(),
+): Promise<DeckCard[]> {
+  const out: DeckCard[] = [];
+  for (const w of words) {
+    onProgress?.(`Making a card for word ${out.length + 1} of ${words.length}…`);
+    // Richer cloud ladder for practice (not time-critical).
+    const { data: ladder } = await buildLadder(w.word, InferenceMode.PREFER_IN_CLOUD);
+    const card: DeckCard = { word: w.word, ladder };
+    try {
+      const img = await generateIllustration(w.word, w.visual ?? w.category ?? '');
+      card.imageUrl = await saveDeckAsset(circleId, date, `${w.word}.jpg`, await shrinkImage(img));
+    } catch (e) {
+      console.warn('image failed', w.word, e);
+    }
+    try {
+      const audio = await generateSpeech(`${w.word}. ${ladder.sentence}`);
+      card.audioUrl = await saveDeckAsset(circleId, date, `${w.word}.wav`, audio);
+    } catch (e) {
+      console.warn('tts failed', w.word, e);
+    }
+    out.push(card);
+  }
+  await saveDeck(circleId, out, date);
+  return out;
+}
+
+/** Turn saved file references into URLs an <img>/<audio> can use. */
+export function resolveCards(circleId: string, cards: DeckCard[]) {
+  return Promise.all(
+    cards.map(async (c) => ({
+      ...c,
+      imageUrl: await resolveDeckAsset(circleId, c.imageUrl),
+      audioUrl: await resolveDeckAsset(circleId, c.audioUrl),
+    })),
+  );
+}

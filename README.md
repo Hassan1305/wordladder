@@ -57,6 +57,26 @@ Requirements: Node 20+. For on-device AI you also need desktop Chrome 139+ on ha
    npx firebase-tools deploy --only firestore:rules,storage,hosting
    ```
 
+## Demo account for judges
+
+On first launch, tap **👀 Explore a demo account**. It opens a made-up user ("Dad") with two weeks of history:
+
+- 30 stuck moments across 12 everyday words (kettle, remote, glasses, keys…)
+- 8 "words found again" wins on the family wall, some with hearts from family
+- a 6-card practice deck generated in the cloud, with a Nano Banana illustration drawn from a short text description and Gemini TTS audio
+
+Everything in the demo is fictional. You can also use the camera, Describe it, and the hint ladder from the demo account. To start your own account instead, choose "I want help finding words".
+
+### Re-creating the demo data
+
+The seeder is in [`web/src/dev/seed.ts`](web/src/dev/seed.ts). It is only included in dev builds.
+
+1. Run `npm run dev` in `web/`, then open `http://localhost:5180/?seed`.
+2. Click **Create demo account**. It signs in as a new anonymous user, writes the history, and builds the deck in the cloud. The deck needs image-generation quota.
+3. Put the invite code it prints into `web/.env.local` as `VITE_DEMO_INVITE_CODE=...` and rebuild.
+
+The deck's images and audio are stored in Firestore, so the demo keeps working without generating anything again.
+
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).

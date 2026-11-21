@@ -5,6 +5,9 @@ import './index.css';
 // Firebase services throw at start-up without config, so show setup help instead.
 const configured = Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
 const App = lazy(() => import('./App.tsx'));
+// Dev-only: /?seed opens the demo-account seeder (never shipped in production builds).
+const seeding = import.meta.env.DEV && new URLSearchParams(location.search).has('seed');
+const SeedPage = import.meta.env.DEV ? lazy(() => import('./dev/SeedPage.tsx')) : () => null;
 
 // Dev-only console hooks for checking models: await __wl.hybrid.buildLadder('kettle', 'only_in_cloud')
 if (import.meta.env.DEV && configured) {
@@ -33,9 +36,7 @@ function SetupNeeded() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {configured ? (
-      <Suspense fallback={null}>
-        <App />
-      </Suspense>
+      <Suspense fallback={null}>{seeding ? <SeedPage /> : <App />}</Suspense>
     ) : (
       <SetupNeeded />
     )}

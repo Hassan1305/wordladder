@@ -2,7 +2,7 @@
 // App Check must be initialised before any other Firebase service makes a request.
 import { initializeApp } from 'firebase/app';
 import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { getAuth, onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import { getAuth, signInAnonymously, type User } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { fetchAndActivate, getRemoteConfig, getValue } from 'firebase/remote-config';
@@ -93,15 +93,16 @@ export async function initRemoteConfig() {
   }
 }
 
+// One shared sign-in: React StrictMode (and fast re-renders) can call this twice,
+// and two concurrent anonymous sign-ins would create two different users.
+let signInPromise: Promise<User> | null = null;
 export function ensureSignedIn(): Promise<User> {
-  return new Promise((resolve, reject) => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        unsub();
-        resolve(user);
-      } else {
-        signInAnonymously(auth).catch(reject);
-      }
-    });
+  signInPromise ??= (async () => {
+    await auth.authStateReady();
+    return auth.currentUser ?? (await signInAnonymously(auth)).user;
+  })().catch((e) => {
+    signInPromise = null;
+    throw e;
   });
+  return signInPromise;
 }

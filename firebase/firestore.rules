@@ -25,7 +25,7 @@ service cloud.firestore {
         allow read: if isMember(cid);
         allow create: if signedIn() && request.auth.uid == uid && (
           (request.resource.data.role == 'survivor' && circle(cid).createdBy == uid) ||
-          (request.resource.data.role == 'family' &&
+          (request.resource.data.role in ['family', 'demo'] &&
             get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.circleId == cid)
         );
       }

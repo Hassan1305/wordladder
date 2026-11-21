@@ -6,6 +6,7 @@ import { SourceBadge } from '../components/SourceBadge';
 import { logMoment } from '../data/store';
 import { rc } from '../firebase';
 import { useProfile } from '../profile';
+import { shrinkImage } from '../lib/image';
 
 type Phase =
   | { k: 'camera' }
@@ -25,6 +26,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
   const photo = useRef<Blob | null>(null);
   const misses = useRef(0);
   const [phase, setPhase] = useState<Phase>({ k: 'camera' });
+  const [camOk, setCamOk] = useState<boolean | null>(null);
 
   useEffect(() => {
     let stream: MediaStream | undefined;
@@ -33,8 +35,9 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
       .then((s) => {
         stream = s;
         if (video.current) video.current.srcObject = s;
+        setCamOk(true);
       })
-      .catch(() => {});
+      .catch(() => setCamOk(false));
     return () => stream?.getTracks().forEach((t) => t.stop());
   }, []);
 
@@ -76,9 +79,10 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
     void identify(profile?.prefs.cloudPhotoOptIn ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_ON_DEVICE);
   };
 
-  const onFile = (f?: File) => {
+  const onFile = async (f?: File) => {
     if (!f) return;
-    photo.current = f;
+    // Phone photos are several MB; a smaller image is faster on-device and in the cloud.
+    photo.current = await shrinkImage(f, 768, 0.85).catch(() => f);
     misses.current = 0;
     void identify(profile?.prefs.cloudPhotoOptIn ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_ON_DEVICE);
   };
@@ -117,12 +121,18 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
 
       {phase.k === 'camera' && (
         <>
-          <video ref={video} className="viewfinder" autoPlay playsInline muted />
+          {camOk === false ? (
+            <p className="cue cue-prompt">The camera isn’t available here. Pick a photo of the thing instead.</p>
+          ) : (
+            <video ref={video} className="viewfinder" autoPlay playsInline muted />
+          )}
           <div className="actions">
-            <button className="primary big" onClick={capture}>📷 What is this?</button>
-            <label className="button">
+            {camOk !== false && (
+              <button className="primary big" onClick={capture}>📷 What is this?</button>
+            )}
+            <label className={camOk === false ? 'button primary big' : 'button'}>
               🖼️ Pick a photo
-              <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+              <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
             </label>
           </div>
         </>

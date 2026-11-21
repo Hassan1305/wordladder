@@ -6,6 +6,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -21,7 +22,8 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '../firebase';
 import type { CueKind, LadderData } from '../ai/schemas';
 
-export type Role = 'survivor' | 'family';
+/** 'demo' = a visitor exploring the seeded demo circle (acts like the survivor). */
+export type Role = 'survivor' | 'family' | 'demo';
 
 export interface Prefs {
   cueOrder: CueKind[];
@@ -101,16 +103,21 @@ export async function createCircle(uid: string, displayName: string): Promise<Pr
 }
 
 /** Family member joins with the 6-character invite code. */
-export async function joinCircle(uid: string, code: string, displayName: string): Promise<Profile> {
+export async function joinCircle(
+  uid: string,
+  code: string,
+  displayName: string,
+  role: 'family' | 'demo' = 'family',
+): Promise<Profile> {
   const inv = await getDoc(doc(db, 'invites', code.trim().toUpperCase()));
   if (!inv.exists()) throw new Error('Invite code not found');
   const circleId = inv.data().circleId as string;
   await setDoc(doc(db, 'circles', circleId, 'members', uid), {
-    role: 'family',
+    role,
     displayName,
     inviteCode: code.trim().toUpperCase(),
   });
-  const profile: Omit<Profile, 'uid'> = { role: 'family', displayName, circleId, prefs: DEFAULT_PREFS };
+  const profile: Omit<Profile, 'uid'> = { role, displayName, circleId, prefs: DEFAULT_PREFS };
   await setDoc(doc(db, 'users', uid), profile);
   return { uid, ...profile };
 }
@@ -199,6 +206,14 @@ export const todayKey = () => new Date().toLocaleDateString('en-CA'); // yyyy-mm
 export async function loadDeck(circleId: string, date = todayKey()) {
   const snap = await getDoc(doc(db, 'circles', circleId, 'decks', date));
   return snap.exists() ? (snap.data() as { status: string; cards: DeckCard[] }) : null;
+}
+
+/** Most recent deck (today's if it exists), so an older deck still shows on a quiet day. */
+export async function loadLatestDeck(circleId: string) {
+  const q = query(collection(db, 'circles', circleId, 'decks'), orderBy('createdAt', 'desc'), limit(1));
+  const snap = await getDocs(q);
+  const d = snap.docs[0];
+  return d ? { date: d.id, ...(d.data() as { status: string; cards: DeckCard[] }) } : null;
 }
 
 export async function saveDeck(circleId: string, cards: DeckCard[], date = todayKey()) {
