@@ -1,0 +1,11 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Generated deck images and audio only. User photos are never uploaded.
+    match /circles/{cid}/deck/{rest=**} {
+      allow read, write: if request.auth != null &&
+        firestore.exists(/databases/(default)/documents/circles/$(cid)/members/$(request.auth.uid)) &&
+        (request.resource == null || request.resource.size < 5 * 1024 * 1024);
+    }
+  }
+}

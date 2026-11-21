@@ -1,0 +1,107 @@
+// Firebase bootstrap: App Check -> Auth -> Firestore/Storage/Remote Config -> AI Logic.
+// App Check must be initialised before any other Firebase service makes a request.
+import { initializeApp } from 'firebase/app';
+import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { getAuth, onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
+import { fetchAndActivate, getRemoteConfig, getValue } from 'firebase/remote-config';
+import { getAI, GoogleAIBackend } from 'firebase/ai';
+
+declare global {
+  // eslint-disable-next-line no-var
+  var FIREBASE_APPCHECK_DEBUG_TOKEN: boolean | string | undefined;
+}
+
+const env = import.meta.env;
+
+export const app = initializeApp({
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID,
+});
+
+// Debug token: in dev (or when VITE_APPCHECK_DEBUG is set) the SDK prints a token to the
+// console; register it in Firebase console > App Check > Manage debug tokens.
+if (env.DEV || env.VITE_APPCHECK_DEBUG) {
+  globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = env.VITE_APPCHECK_DEBUG_TOKEN || true;
+}
+// With a debug token set, the SDK skips the provider. Without a reCAPTCHA key
+// (dev/judging builds), use a provider that never loads reCAPTCHA.
+const appCheckProvider = () =>
+  env.VITE_RECAPTCHA_ENTERPRISE_KEY
+    ? new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_ENTERPRISE_KEY)
+    : new CustomProvider({
+        getToken: () => Promise.reject(new Error('No App Check provider configured; use a debug token')),
+      });
+initializeAppCheck(app, { provider: appCheckProvider(), isTokenAutoRefreshEnabled: true });
+
+// Optional second Firebase project used only for billed cloud generation
+// (Nano Banana images, Gemini TTS), e.g. a contest quota project. Generated
+// files are saved in the main project, so they keep working after it expires.
+const mediaConfig = env.VITE_MEDIA_FIREBASE_API_KEY
+  ? {
+      apiKey: env.VITE_MEDIA_FIREBASE_API_KEY,
+      authDomain: env.VITE_MEDIA_FIREBASE_AUTH_DOMAIN,
+      projectId: env.VITE_MEDIA_FIREBASE_PROJECT_ID,
+      appId: env.VITE_MEDIA_FIREBASE_APP_ID,
+    }
+  : null;
+const mediaApp = mediaConfig ? initializeApp(mediaConfig, 'media') : app;
+if (mediaConfig) initializeAppCheck(mediaApp, { provider: appCheckProvider(), isTokenAutoRefreshEnabled: true });
+
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+export const storage = getStorage(app);
+
+// All inference goes through Firebase AI Logic (Gemini Developer API backend).
+export const ai = getAI(app, { backend: new GoogleAIBackend() });
+/** AI Logic instance for image and speech generation (main project unless a media project is set). */
+export const mediaAi = getAI(mediaApp, { backend: new GoogleAIBackend() });
+
+// ---- Remote Config -------------------------------------------------------
+export const remoteConfig = getRemoteConfig(app);
+remoteConfig.settings.minimumFetchIntervalMillis = env.DEV ? 60_000 : 3_600_000;
+remoteConfig.defaultConfig = {
+  // TODO(day 1): confirm exact model IDs in the Firebase console.
+  cloud_text_model: 'gemini-3.5-flash-lite',
+  image_model: 'gemini-3.1-flash-image-preview',
+  tts_model: 'gemini-3.1-flash-tts-preview',
+  tts_voice: 'Kore',
+  confidence_threshold: 0.6,
+  cue_order: '["use","category","firstSound"]',
+  max_deck_size: 8,
+  cloud_photo_fallback: true,
+  // OS speech synthesis for instant offline playback. Pending organiser confirmation.
+  use_os_tts: true,
+};
+
+export const rc = {
+  str: (k: string) => getValue(remoteConfig, k).asString(),
+  num: (k: string) => getValue(remoteConfig, k).asNumber(),
+  bool: (k: string) => getValue(remoteConfig, k).asBoolean(),
+};
+
+export async function initRemoteConfig() {
+  try {
+    await fetchAndActivate(remoteConfig);
+  } catch (e) {
+    console.warn('Remote Config fetch failed, using defaults', e);
+  }
+}
+
+export function ensureSignedIn(): Promise<User> {
+  return new Promise((resolve, reject) => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        unsub();
+        resolve(user);
+      } else {
+        signInAnonymously(auth).catch(reject);
+      }
+    });
+  });
+}

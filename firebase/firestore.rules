@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function circle(cid) { return get(/databases/$(database)/documents/circles/$(cid)).data; }
+    function isMember(cid) {
+      return signedIn() && exists(/databases/$(database)/documents/circles/$(cid)/members/$(request.auth.uid));
+    }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Invite codes: anyone signed in may look up a code they were given, never list them.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && circle(request.resource.data.circleId).createdBy == request.auth.uid;
+    }
+
+    match /circles/{cid} {
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow read: if isMember(cid) || (signedIn() && resource.data.createdBy == request.auth.uid);
+
+      match /members/{uid} {
+        allow read: if isMember(cid);
+        allow create: if signedIn() && request.auth.uid == uid && (
+          (request.resource.data.role == 'survivor' && circle(cid).createdBy == uid) ||
+          (request.resource.data.role == 'family' &&
+            get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.circleId == cid)
+        );
+      }
+
+      // Text-only data: moments, per-word summaries, decks, wins.
+      match /{sub}/{id} {
+        allow read, write: if sub != 'members' && isMember(cid);
+      }
+    }
+  }
+}

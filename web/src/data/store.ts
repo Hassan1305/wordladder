@@ -1,0 +1,243 @@
+// Firestore data layer. Only TEXT is stored (word, category, visual description).
+// User photos never leave the device.
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { db, storage } from '../firebase';
+import type { CueKind, LadderData } from '../ai/schemas';
+
+export type Role = 'survivor' | 'family';
+
+export interface Prefs {
+  cueOrder: CueKind[];
+  leftHanded: boolean;
+  cloudPhotoOptIn: boolean;
+  showSourceBadge: boolean;
+}
+
+export interface Profile {
+  uid: string;
+  role: Role;
+  displayName: string; // pseudonym only, never a real name
+  circleId: string;
+  prefs: Prefs;
+}
+
+export interface Moment {
+  word: string;
+  category?: string;
+  visual?: string;
+  cueLevelReached: number; // 1..3 = found after that many hints, 4 = word revealed
+  found: boolean;
+  source: 'camera' | 'describe';
+  inferenceSource: string;
+  platform: 'web';
+}
+
+export interface Win {
+  id: string;
+  word: string;
+  firstCueLevel: number;
+  latestCueLevel: number;
+  foundAgainAt?: Timestamp;
+  reactions?: Record<string, string>;
+}
+
+export interface DeckCard {
+  word: string;
+  ladder: LadderData;
+  imageUrl?: string;
+  audioUrl?: string;
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  cueOrder: ['use', 'category', 'firstSound'],
+  leftHanded: true,
+  cloudPhotoOptIn: false,
+  showSourceBadge: true,
+};
+
+const code6 = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+
+export async function loadProfile(uid: string): Promise<Profile | null> {
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? ({ uid, ...snap.data() } as Profile) : null;
+}
+
+/** First launch on the survivor's device: create a private circle. */
+export async function createCircle(uid: string, displayName: string): Promise<Profile> {
+  const circleRef = doc(collection(db, 'circles'));
+  const inviteCode = code6();
+  // Circle doc must exist before the rules can check createdBy for the other writes.
+  await setDoc(circleRef, { createdBy: uid, inviteCode, createdAt: serverTimestamp() });
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'invites', inviteCode), { circleId: circleRef.id });
+  batch.set(doc(db, 'circles', circleRef.id, 'members', uid), { role: 'survivor', displayName });
+  const profile: Omit<Profile, 'uid'> = {
+    role: 'survivor',
+    displayName,
+    circleId: circleRef.id,
+    prefs: DEFAULT_PREFS,
+  };
+  batch.set(doc(db, 'users', uid), profile);
+  await batch.commit();
+  return { uid, ...profile };
+}
+
+/** Family member joins with the 6-character invite code. */
+export async function joinCircle(uid: string, code: string, displayName: string): Promise<Profile> {
+  const inv = await getDoc(doc(db, 'invites', code.trim().toUpperCase()));
+  if (!inv.exists()) throw new Error('Invite code not found');
+  const circleId = inv.data().circleId as string;
+  await setDoc(doc(db, 'circles', circleId, 'members', uid), {
+    role: 'family',
+    displayName,
+    inviteCode: code.trim().toUpperCase(),
+  });
+  const profile: Omit<Profile, 'uid'> = { role: 'family', displayName, circleId, prefs: DEFAULT_PREFS };
+  await setDoc(doc(db, 'users', uid), profile);
+  return { uid, ...profile };
+}
+
+export async function getInviteCode(circleId: string): Promise<string> {
+  const snap = await getDoc(doc(db, 'circles', circleId));
+  return (snap.data()?.inviteCode as string) ?? '';
+}
+
+export async function savePrefs(uid: string, prefs: Prefs) {
+  await updateDoc(doc(db, 'users', uid), { prefs });
+}
+
+const wordId = (w: string) => w.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+/**
+ * Log a stuck moment and update the per-word summary. A word moves to the
+ * "words found again" wall when it is found with fewer hints than the first time.
+ */
+export async function logMoment(circleId: string, m: Moment) {
+  await addDoc(collection(db, 'circles', circleId, 'moments'), { ...m, createdAt: serverTimestamp() });
+  const id = wordId(m.word);
+  const wordRef = doc(db, 'circles', circleId, 'words', id);
+  const winRef = doc(db, 'circles', circleId, 'wins', id);
+  await runTransaction(db, async (tx) => {
+    const prev = await tx.get(wordRef);
+    if (!prev.exists()) {
+      tx.set(wordRef, {
+        word: m.word,
+        category: m.category ?? null,
+        visual: m.visual ?? null,
+        firstCueLevel: m.cueLevelReached,
+        bestCueLevel: m.cueLevelReached,
+        timesSeen: 1,
+        lastAt: serverTimestamp(),
+      });
+      return;
+    }
+    const p = prev.data();
+    tx.update(wordRef, {
+      bestCueLevel: Math.min(p.bestCueLevel, m.cueLevelReached),
+      timesSeen: (p.timesSeen ?? 0) + 1,
+      lastAt: serverTimestamp(),
+      ...(m.visual ? { visual: m.visual } : {}),
+    });
+    if (m.found && m.cueLevelReached < p.firstCueLevel) {
+      tx.set(
+        winRef,
+        {
+          word: m.word,
+          firstCueLevel: p.firstCueLevel,
+          latestCueLevel: m.cueLevelReached,
+          foundAgainAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    }
+  });
+}
+
+export async function todaysWords(circleId: string, max: number) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const q = query(
+    collection(db, 'circles', circleId, 'words'),
+    where('lastAt', '>=', Timestamp.fromDate(start)),
+  );
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => d.data() as { word: string; visual?: string; category?: string; bestCueLevel: number })
+    .sort((a, b) => b.bestCueLevel - a.bestCueLevel) // hardest first
+    .slice(0, max);
+}
+
+export function subscribeWins(circleId: string, cb: (wins: Win[]) => void) {
+  const q = query(collection(db, 'circles', circleId, 'wins'), orderBy('foundAgainAt', 'desc'));
+  return onSnapshot(q, (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }) as Win)));
+}
+
+export async function react(circleId: string, winId: string, uid: string) {
+  await updateDoc(doc(db, 'circles', circleId, 'wins', winId), { [`reactions.${uid}`]: 'heart' });
+}
+
+export const todayKey = () => new Date().toLocaleDateString('en-CA'); // yyyy-mm-dd
+
+export async function loadDeck(circleId: string, date = todayKey()) {
+  const snap = await getDoc(doc(db, 'circles', circleId, 'decks', date));
+  return snap.exists() ? (snap.data() as { status: string; cards: DeckCard[] }) : null;
+}
+
+export async function saveDeck(circleId: string, cards: DeckCard[], date = todayKey()) {
+  await setDoc(doc(db, 'circles', circleId, 'decks', date), {
+    status: 'ready',
+    cards,
+    createdAt: serverTimestamp(),
+  });
+}
+
+const blobToDataUrl = (b: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = reject;
+    r.readAsDataURL(b);
+  });
+
+/**
+ * Save a generated deck file (image or audio) and return a URL to play/show it.
+ * Firestore is used by default (works on the free plan; each file must stay well
+ * under the 1 MB document limit). Set VITE_DECK_STORAGE=storage to use Cloud Storage.
+ */
+export async function saveDeckAsset(circleId: string, date: string, name: string, blob: Blob) {
+  if (import.meta.env.VITE_DECK_STORAGE === 'storage') {
+    const r = ref(storage, `circles/${circleId}/deck/${date}/${name}`);
+    await uploadBytes(r, blob, { contentType: blob.type });
+    return getDownloadURL(r);
+  }
+  const dataUrl = await blobToDataUrl(blob);
+  if (dataUrl.length > 900_000) throw new Error(`${name} is too large to save (${dataUrl.length} bytes)`);
+  const id = `${date}_${name}`.replace(/[^a-zA-Z0-9_.-]/g, '-');
+  await setDoc(doc(db, 'circles', circleId, 'deckAssets', id), { dataUrl, createdAt: serverTimestamp() });
+  return `asset:${id}`;
+}
+
+/** Resolve a saved deck file reference to something an <img>/<audio> can use. */
+export async function resolveDeckAsset(circleId: string, url?: string) {
+  if (!url?.startsWith('asset:')) return url;
+  const snap = await getDoc(doc(db, 'circles', circleId, 'deckAssets', url.slice(6)));
+  return (snap.data()?.dataUrl as string | undefined) ?? undefined;
+}

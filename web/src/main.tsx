@@ -1,0 +1,43 @@
+import { StrictMode, lazy, Suspense } from 'react';
+import { createRoot } from 'react-dom/client';
+import './index.css';
+
+// Firebase services throw at start-up without config, so show setup help instead.
+const configured = Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
+const App = lazy(() => import('./App.tsx'));
+
+// Dev-only console hooks for checking models: await __wl.hybrid.buildLadder('kettle', 'only_in_cloud')
+if (import.meta.env.DEV && configured) {
+  void Promise.all([import('./ai/hybrid'), import('./ai/cloudMedia'), import('./data/store'), import('./firebase')]).then(
+    ([hybrid, media, store, fb]) => {
+      (globalThis as Record<string, unknown>).__wl = { hybrid, media, store, auth: fb.auth };
+    },
+  );
+}
+
+function SetupNeeded() {
+  return (
+    <main className="app">
+      <section className="screen">
+        <h1>WordLadder</h1>
+        <p className="cue">Firebase is not configured yet.</p>
+        <p className="muted">
+          Copy <code>web/.env.example</code> to <code>web/.env.local</code>, fill in your Firebase web app
+          config, then restart <code>npm run dev</code>.
+        </p>
+      </section>
+    </main>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    {configured ? (
+      <Suspense fallback={null}>
+        <App />
+      </Suspense>
+    ) : (
+      <SetupNeeded />
+    )}
+  </StrictMode>,
+);

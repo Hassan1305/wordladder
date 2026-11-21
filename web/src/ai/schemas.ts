@@ -1,0 +1,85 @@
+// JSON Schemas shared by on-device (Chrome Prompt API responseConstraint)
+// and cloud (responseJsonSchema). Keep them small: on-device output should stay short.
+
+export type CueKind = 'use' | 'category' | 'firstSound';
+
+export interface Candidate {
+  word: string;
+  confidence: number;
+}
+
+export interface IdentifyResult {
+  candidates: Candidate[];
+  visual: string; // short description, e.g. "silver electric kettle with black handle"
+}
+
+export interface LadderData {
+  word: string;
+  cues: Record<CueKind, string>;
+  syllables: number;
+  sentence: string;
+  sentenceAlt: string;
+}
+
+export interface DescribeResult {
+  candidates: Candidate[];
+}
+
+export const identifySchema = {
+  type: 'object',
+  properties: {
+    candidates: {
+      type: 'array',
+      maxItems: 3,
+      items: {
+        type: 'object',
+        properties: {
+          word: { type: 'string' },
+          confidence: { type: 'number' },
+        },
+        required: ['word', 'confidence'],
+      },
+    },
+    visual: { type: 'string' },
+  },
+  required: ['candidates', 'visual'],
+};
+
+export const ladderSchema = {
+  type: 'object',
+  properties: {
+    word: { type: 'string' },
+    cues: {
+      type: 'object',
+      properties: {
+        use: { type: 'string' },
+        category: { type: 'string' },
+        firstSound: { type: 'string' },
+      },
+      required: ['use', 'category', 'firstSound'],
+    },
+    syllables: { type: 'integer' },
+    sentence: { type: 'string' },
+    sentenceAlt: { type: 'string' },
+  },
+  required: ['word', 'cues', 'syllables', 'sentence', 'sentenceAlt'],
+};
+
+export const describeSchema = {
+  type: 'object',
+  properties: {
+    candidates: {
+      type: 'array',
+      maxItems: 4,
+      items: {
+        type: 'object',
+        properties: {
+          word: { type: 'string' },
+          confidence: { type: 'number' },
+        },
+        required: ['word', 'confidence'],
+      },
+    },
+  },
+  required: ['candidates'],
+};
