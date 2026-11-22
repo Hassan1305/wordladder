@@ -23,6 +23,8 @@ const KINDS = [
   ['place', '📍'],
 ];
 
+const KIND_ICON: Record<string, string> = Object.fromEntries(KINDS);
+
 type Phase =
   | { k: 'room' }
   | { k: 'kind'; input: DescribeInput }
@@ -110,7 +112,7 @@ export function Describe({ onBack }: { onBack: () => void }) {
           <div className="actions">
             {phase.cands.map((c) => (
               <button key={c.word} className="choice" onClick={() => pick(c.word, phase.input.kind)}>
-                <WordPic word={c.word} />
+                <WordPic word={c.word} fallback={KIND_ICON[phase.input.kind ?? ''] ?? '🔹'} />
                 {c.word}
               </button>
             ))}

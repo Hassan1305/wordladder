@@ -73,6 +73,10 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             Left-hand layout
           </label>
           <label>
+            <input type="checkbox" checked={p.speakHints} onChange={(e) => setPrefs({ ...p, speakHints: e.target.checked })} />
+            Read hints aloud
+          </label>
+          <label>
             <input
               type="checkbox"
               checked={p.cloudPhotoOptIn}

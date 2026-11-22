@@ -6,7 +6,7 @@ export function WordPic({ word, fallback }: { word: string; fallback?: string })
   const src = libraryImage(word);
   const [ok, setOk] = useState(true);
   if (src && ok) return <img className="pic" src={src} alt="" onError={() => setOk(false)} />;
-  return fallback ? <span aria-hidden>{fallback}</span> : null;
+  return fallback ? <span className="pic pic-emoji" aria-hidden>{fallback}</span> : null;
 }
 
 /** Picture for a "Describe it" tile, falling back to its emoji. */

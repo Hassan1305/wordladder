@@ -29,6 +29,8 @@ export interface Prefs {
   leftHanded: boolean;
   cloudPhotoOptIn: boolean;
   showSourceBadge: boolean;
+  /** Read each hint and the found word aloud automatically. Tapped sentences always play. */
+  speakHints: boolean;
 }
 
 export interface Profile {
@@ -71,6 +73,7 @@ export const DEFAULT_PREFS: Prefs = {
   leftHanded: true,
   cloudPhotoOptIn: false,
   showSourceBadge: true,
+  speakHints: true,
 };
 
 const code6 = () =>
@@ -78,7 +81,10 @@ const code6 = () =>
 
 export async function loadProfile(uid: string): Promise<Profile | null> {
   const snap = await getDoc(doc(db, 'users', uid));
-  return snap.exists() ? ({ uid, ...snap.data() } as Profile) : null;
+  if (!snap.exists()) return null;
+  const data = snap.data() as Omit<Profile, 'uid'>;
+  // Older profiles miss newer prefs; fill them from the defaults.
+  return { uid, ...data, prefs: { ...DEFAULT_PREFS, ...data.prefs } };
 }
 
 /** First launch on the survivor's device: create a private circle. */

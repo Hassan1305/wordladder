@@ -103,6 +103,7 @@ button:focus-visible { outline: 4px solid var(--accent); outline-offset: 2px; }
 /* Library pictures on choice buttons and Describe-it tiles. */
 button.choice { justify-content: flex-start; font-size: 1.15rem; text-transform: capitalize; }
 .pic { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--surface); }
+.pic-emoji { display: grid; place-items: center; font-size: 2rem; flex: none; }
 .tile-pic { width: 84px; height: 84px; border-radius: 14px; object-fit: cover; }
 
 /* Brand + home summary */
