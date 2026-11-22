@@ -27,12 +27,22 @@ Code: [`web/src/ai/hybrid.ts`](web/src/ai/hybrid.ts) (hybrid models), [`web/src/
 ## Firebase products
 
 - **AI Logic**: all inference, using the Gemini Developer API backend.
-- **App Check**: reCAPTCHA Enterprise. Debug tokens are used for judging.
+- **App Check**: protects AI Logic. reCAPTCHA Enterprise in production; a registered debug token for the judging build.
 - **Auth**: anonymous sign-in. Family members join with an invite code.
-- **Firestore**: circles, stuck moments (text only), per-word progress, decks, and wins.
-- **Storage**: generated deck images and audio only.
+- **Firestore**: circles, stuck moments (text only), per-word progress, decks, wins, and generated deck files. Uses the persistent offline cache, so saving a stuck word works with no connection and syncs later.
 - **Remote Config**: model IDs, confidence threshold, deck size, and feature flags.
-- **Hosting**: the web app.
+- **Hosting**: the web app, installable as a PWA.
+- Cloud Storage is optional (`VITE_DECK_STORAGE=storage`). By default deck files live in Firestore, so the app runs on the free Spark plan.
+
+## Works offline
+
+The app is a PWA. After one visit, the app shell, the picture library and the demo deck are cached by a service worker. With no connection:
+
+- 📷 identify and the hint ladder run on Gemini Nano in Chrome (`ONLY_ON_DEVICE` / `PREFER_ON_DEVICE`)
+- stuck words are saved to Firestore's offline cache and sync when the device is back online
+- library pictures and voice clips still load
+
+Only the evening deck needs the cloud. The app says so plainly when it is offline.
 
 ## Privacy
 
@@ -44,7 +54,7 @@ Code: [`web/src/ai/hybrid.ts`](web/src/ai/hybrid.ts) (hybrid models), [`web/src/
 
 Requirements: Node 20+. For on-device AI you also need desktop Chrome 139+ on hardware that supports the Prompt API.
 
-1. Create a Firebase project. Enable **AI Logic** (Gemini Developer API), **Authentication** (Anonymous), **Firestore**, **Storage**, and **App Check** (reCAPTCHA Enterprise).
+1. Create a Firebase project. Enable **AI Logic** (Gemini Developer API), **Authentication** (Anonymous), **Firestore**, and **App Check** (reCAPTCHA Enterprise).
 2. Add a web app, then:
    ```bash
    cp web/.env.example web/.env.local   # fill in the config values
@@ -56,7 +66,7 @@ Requirements: Node 20+. For on-device AI you also need desktop Chrome 139+ on ha
 4. Open the console and copy the App Check debug token. Add it in Firebase console → App Check → Manage debug tokens.
 5. Deploy the rules and hosting (Firebase CLI):
    ```bash
-   npx firebase-tools deploy --only firestore:rules,storage,hosting
+   npx firebase-tools deploy --only firestore:rules,hosting
    ```
 
 ## Picture library
@@ -71,23 +81,19 @@ To add words, edit [`web/src/library/words.ts`](web/src/library/words.ts), run `
 
 ## Demo account for judges
 
-On first launch, tap **👀 Explore a demo account**. It opens a made-up user ("Dad") with two weeks of history:
+On first launch, tap **👀 Explore a demo account**. You get your own private copy of a made-up user ("Dad") with two weeks of history:
 
 - 30 stuck moments across 12 everyday words (kettle, remote, glasses, keys…)
 - 8 "words found again" wins on the family wall, some with hearts from family
-- a 6-card practice deck generated in the cloud, with a Nano Banana illustration drawn from a short text description and Gemini TTS audio
+- last night's 6-card practice deck: Nano Banana illustrations drawn from a short text description, and Gemini TTS audio
 
-Everything in the demo is fictional. You can also use the camera, Describe it, and the hint ladder from the demo account. To start your own account instead, choose "I want help finding words".
+Every visitor gets a separate copy, so judges never see each other's activity. Everything works from the demo account: the camera, Describe it, the hint ladder, and making today's practice from the words you got stuck on. To leave, open ⚙️ Settings → **Leave the demo**.
 
-### Re-creating the demo data
+The demo deck's pictures and voice were generated once in the cloud through Firebase AI Logic and ship as static files in [`web/public/demo`](web/public/demo), so creating a demo account needs no generation quota. The history is written by [`web/src/data/demo.ts`](web/src/data/demo.ts).
 
-The seeder is in [`web/src/dev/seed.ts`](web/src/dev/seed.ts). It is only included in dev builds.
+### Regenerating the demo deck
 
-1. Run `npm run dev` in `web/`, then open `http://localhost:5180/?seed`.
-2. Click **Create demo account**. It signs in as a new anonymous user, writes the history, and builds the deck in the cloud. The deck needs image-generation quota.
-3. Put the invite code it prints into `web/.env.local` as `VITE_DEMO_INVITE_CODE=...` and rebuild.
-
-The deck's images and audio are stored in Firestore, so the demo keeps working without generating anything again.
+The dev-only seeder ([`web/src/dev/seed.ts`](web/src/dev/seed.ts)) builds a demo circle with a deck generated live in the cloud. Run `npm run dev` in `web/`, open `http://localhost:5180/?seed`, and click **Create demo account**. It needs image-generation quota.
 
 ## License
 

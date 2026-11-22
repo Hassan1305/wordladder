@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildLadder, identifyObject, InferenceMode, type Mode } from '../ai/hybrid';
 import type { Candidate, IdentifyResult, LadderData } from '../ai/schemas';
 import { Ladder } from '../components/Ladder';
@@ -14,7 +14,7 @@ type Phase =
   | { k: 'thinking' }
   | { k: 'choose'; id: IdentifyResult; source: string }
   | { k: 'ladder'; ladder: LadderData; source: string; id: IdentifyResult; idx: number }
-  | { k: 'askCloud'; reason: string }
+  | { k: 'askCloud'; reason: string; cloudTried?: boolean; hasPhoto?: boolean }
   | { k: 'saved'; word: string; found: boolean };
 
 /**
@@ -23,23 +23,36 @@ type Phase =
  */
 export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: () => void }) {
   const { profile } = useProfile();
-  const video = useRef<HTMLVideoElement>(null);
+  const video = useRef<HTMLVideoElement | null>(null);
+  const stream = useRef<MediaStream | null>(null);
   const photo = useRef<Blob | null>(null);
   const misses = useRef(0);
   const [phase, setPhase] = useState<Phase>({ k: 'camera' });
-  const [camOk, setCamOk] = useState<boolean | null>(null);
+  const [camOk, setCamOk] = useState<boolean | null>(() => ('mediaDevices' in navigator ? null : false));
 
   useEffect(() => {
-    let stream: MediaStream | undefined;
+    let stopped = false;
+    if (!('mediaDevices' in navigator)) return;
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: 'environment' } })
+      .getUserMedia({ video: { facingMode: 'environment' } })
       .then((s) => {
-        stream = s;
+        if (stopped) return s.getTracks().forEach((t) => t.stop());
+        stream.current = s;
         if (video.current) video.current.srcObject = s;
         setCamOk(true);
       })
       .catch(() => setCamOk(false));
-    return () => stream?.getTracks().forEach((t) => t.stop());
+    return () => {
+      stopped = true;
+      stream.current?.getTracks().forEach((t) => t.stop());
+      stream.current = null;
+    };
+  }, []);
+
+  // The viewfinder unmounts while thinking; reattach the live stream when it comes back.
+  const videoRef = useCallback((el: HTMLVideoElement | null) => {
+    video.current = el;
+    if (el && stream.current && el.srcObject !== stream.current) el.srcObject = stream.current;
   }, []);
 
   const startLadder = async (id: IdentifyResult, idx: number) => {
@@ -62,13 +75,19 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
       }
     } catch (e) {
       console.warn(e);
-      setPhase({ k: 'askCloud', reason: "I couldn't read that photo on this device." });
+      const reason =
+        mode === InferenceMode.ONLY_IN_CLOUD
+          ? navigator.onLine
+            ? 'The cloud couldn’t read that photo either.'
+            : 'You’re offline, so the cloud can’t help right now.'
+          : 'I couldn’t read that photo on this device.';
+      setPhase({ k: 'askCloud', reason, cloudTried: mode === InferenceMode.ONLY_IN_CLOUD, hasPhoto: true });
     }
   };
 
   const capture = async () => {
     const v = video.current;
-    if (!v || !v.videoWidth) return;
+    if (!v || !v.videoWidth) return; // camera still starting
     const c = document.createElement('canvas');
     const scale = Math.min(1, 768 / Math.max(v.videoWidth, v.videoHeight));
     c.width = v.videoWidth * scale;
@@ -93,15 +112,16 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
     misses.current += 1;
     const next = phase.idx + 1;
     if (misses.current >= 2 || next >= phase.id.candidates.length) {
-      setPhase({ k: 'askCloud', reason: "Let's try another way." });
+      setPhase({ k: 'askCloud', reason: "Let's try another way.", hasPhoto: true });
     } else {
       void startLadder(phase.id, next);
     }
   };
 
-  const done = async (level: number, found: boolean) => {
+  const done = (level: number, found: boolean) => {
     if (phase.k !== 'ladder' || !profile) return;
-    await logMoment(profile.circleId, {
+    // Not awaited: saved to the local cache at once, synced when online.
+    void logMoment(profile.circleId, {
       word: phase.ladder.word,
       visual: phase.id.visual,
       cueLevelReached: level,
@@ -125,7 +145,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
           {camOk === false ? (
             <p className="cue cue-prompt">The camera isn’t available here. Pick a photo of the thing instead.</p>
           ) : (
-            <video ref={video} className="viewfinder" autoPlay playsInline muted />
+            <video ref={videoRef} className="viewfinder" autoPlay playsInline muted />
           )}
           <div className="actions">
             {camOk !== false && (
@@ -139,7 +159,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
         </>
       )}
 
-      {phase.k === 'thinking' && <p className="cue cue-prompt">Thinking…</p>}
+      {phase.k === 'thinking' && <p className="cue cue-prompt thinking">Thinking…</p>}
 
       {phase.k === 'choose' && (
         <>
@@ -171,7 +191,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
           <p className="cue">{phase.reason}</p>
           <div className="actions">
             <button className="primary" onClick={onDescribe}>🧩 Describe it</button>
-            {rc.bool('cloud_photo_fallback') && (
+            {rc.bool('cloud_photo_fallback') && !phase.cloudTried && phase.hasPhoto && (
               <button onClick={() => identify(InferenceMode.ONLY_IN_CLOUD)}>
                 ☁️ Ask the cloud
                 <small>This photo will be sent to Google to identify it.</small>
@@ -185,7 +205,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
       {phase.k === 'saved' && (
         <>
           <p className="word">{phase.word}</p>
-          <p className="cue">{phase.found ? 'You found it.' : 'Saved for tonight’s practice.'}</p>
+          <p className="cue">{phase.found ? 'You found it. 🎉' : 'Saved for tonight’s practice.'}</p>
           <div className="actions">
             <button className="primary" onClick={() => setPhase({ k: 'camera' })}>📷 Another word</button>
             <button onClick={onBack}>🏠 Home</button>

@@ -1,10 +1,9 @@
-// Firebase bootstrap: App Check -> Auth -> Firestore/Storage/Remote Config -> AI Logic.
+// Firebase bootstrap: App Check -> Auth -> Firestore/Remote Config -> AI Logic.
 // App Check must be initialised before any other Firebase service makes a request.
 import { initializeApp } from 'firebase/app';
 import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
-import { getAuth, signInAnonymously, type User } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+import { getAuth, signInAnonymously, signOut, type User } from 'firebase/auth';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { fetchAndActivate, getRemoteConfig, getValue } from 'firebase/remote-config';
 import { getAI, GoogleAIBackend } from 'firebase/ai';
 
@@ -54,8 +53,11 @@ const mediaApp = mediaConfig ? initializeApp(mediaConfig, 'media') : app;
 if (mediaConfig) initializeAppCheck(mediaApp, { provider: appCheckProvider(), isTokenAutoRefreshEnabled: true });
 
 export const auth = getAuth(app);
-export const db = getFirestore(app);
-export const storage = getStorage(app);
+// Persistent cache: the profile and word history load with no connection, and
+// writes made offline (stuck moments) queue and sync when the device is back online.
+export const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
 
 // All inference goes through Firebase AI Logic (Gemini Developer API backend).
 export const ai = getAI(app, { backend: new GoogleAIBackend() });
@@ -105,4 +107,11 @@ export function ensureSignedIn(): Promise<User> {
     throw e;
   });
   return signInPromise;
+}
+
+/** Sign out and start fresh with a new anonymous user (Settings > Start over). */
+export async function startOver() {
+  await signOut(auth);
+  signInPromise = null;
+  location.reload();
 }

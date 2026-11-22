@@ -7,7 +7,7 @@ const CUE_ICON: Record<CueKind, string> = { use: '✋', category: '🗂️', fir
 interface Props {
   ladder: LadderData;
   cueOrder: CueKind[];
-  /** level: 1..3 = found after that many hints, 4 = word revealed. */
+  /** level: 0..3 = found after that many hints, 4 = word revealed. */
   onDone: (level: number, found: boolean) => void;
   onNotIt?: () => void;
 }
@@ -31,7 +31,7 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt }: Props) {
   }, [revealed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = (found: boolean) => {
-    const level = found ? Math.max(1, step) : 4;
+    const level = found ? step : 4;
     setResult({ level, found });
   };
 

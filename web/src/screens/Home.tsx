@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { prepareOnDevice } from '../ai/hybrid';
+import { startOver } from '../firebase';
+import { subscribeWins, todaysWords } from '../data/store';
 import { useProfile } from '../profile';
 
 export type Screen = 'home' | 'stuck' | 'describe' | 'practice' | 'wall';
@@ -10,6 +12,17 @@ export function Home({ go }: { go: (s: Screen) => void }) {
   const { profile, setPrefs } = useProfile();
   const [model, setModel] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [today, setToday] = useState<number | null>(null);
+  const [wins, setWins] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    todaysWords(profile.circleId, 50)
+      .then((w) => setToday(w.length))
+      .catch(() => {});
+    return subscribeWins(profile.circleId, (w) => setWins(w.length));
+  }, [profile]);
+
   if (!profile) return null;
   const p = profile.prefs;
   const survivor = profile.role !== 'family';
@@ -24,16 +37,36 @@ export function Home({ go }: { go: (s: Screen) => void }) {
     }
   };
 
+  const confirmStartOver = () => {
+    const msg =
+      profile.role === 'demo'
+        ? 'Leave the demo and start again from the first screen?'
+        : 'Start over? This device will forget this account and its history.';
+    if (confirm(msg)) void startOver();
+  };
+
   return (
     <section className="screen home">
       <header className="bar">
-        <h1>WordLadder</h1>
-        <button className="quiet" aria-label="Settings" onClick={() => setShowSettings(!showSettings)}>
+        <div className="brand">
+          <img className="brand-icon" src="/brand/icon.jpg" alt="" />
+          <h1>WordLadder</h1>
+        </div>
+        <button
+          className="quiet"
+          aria-label="Settings"
+          aria-expanded={showSettings}
+          onClick={() => setShowSettings(!showSettings)}
+        >
           ⚙️
         </button>
       </header>
 
-      {showSettings && (
+      {profile.role === 'demo' && (
+        <p className="note">👀 Demo account. “Dad” is made up, and this copy is yours alone to try.</p>
+      )}
+
+      {showSettings ? (
         <div className="settings">
           <label>
             <input type="checkbox" checked={p.leftHanded} onChange={(e) => setPrefs({ ...p, leftHanded: e.target.checked })} />
@@ -70,6 +103,23 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             📥 {hasOnDevice ? 'Prepare on-device model' : 'On-device AI not supported in this browser'}
           </button>
           {model && <p className="muted">{model}</p>}
+          <button className="quiet" onClick={confirmStartOver}>
+            ↺ {profile.role === 'demo' ? 'Leave the demo' : 'Start over'}
+          </button>
+        </div>
+      ) : (
+        <div className="summary">
+          <p className="greeting">{survivor ? 'Take your time.' : `Hello, ${profile.displayName}.`}</p>
+          <div className="stats">
+            <button className="stat" onClick={() => go('practice')}>
+              <strong>{today ?? '–'}</strong>
+              <span>word{today === 1 ? '' : 's'} today</span>
+            </button>
+            <button className="stat" onClick={() => go('wall')}>
+              <strong>{wins ?? '–'}</strong>
+              <span>found again</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -80,7 +130,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             <button onClick={() => go('describe')}>🧩 Describe it</button>
           </>
         )}
-        <button onClick={() => go('practice')}>✨ Today’s practice</button>
+        <button onClick={() => go('practice')}>✨ Practice</button>
         <button className={survivor ? '' : 'primary big'} onClick={() => go('wall')}>
           ❤️ Words found again
         </button>

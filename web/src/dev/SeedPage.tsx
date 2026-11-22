@@ -44,7 +44,7 @@ export default function SeedPage() {
             Invite code: <strong>{code}</strong>
             <br />
             <span className="muted">
-              Put <code>VITE_DEMO_INVITE_CODE={code}</code> in <code>web/.env.local</code> and rebuild.
+              Join with this code to review the live deck. To ship it, export its cards into <code>public/demo</code>.
             </span>
           </p>
         )}

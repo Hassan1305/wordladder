@@ -1,0 +1,100 @@
+{
+  "cards": [
+    {
+      "word": "glasses",
+      "ladder": {
+        "sentence": "Where did I put my glasses?",
+        "sentenceAlt": "These glasses help me read.",
+        "syllables": 2,
+        "cues": {
+          "firstSound": "It starts with 'g'.",
+          "use": "You wear them to see better.",
+          "category": "They are vision items."
+        },
+        "word": "glasses"
+      },
+      "imageUrl": "/demo/glasses.jpg",
+      "audioUrl": "/demo/glasses.wav"
+    },
+    {
+      "word": "scissors",
+      "ladder": {
+        "cues": {
+          "use": "You use them to cut paper.",
+          "firstSound": "It starts with 's'.",
+          "category": "It is a sharp tool."
+        },
+        "sentenceAlt": "Where are my scissors?",
+        "syllables": 2,
+        "sentence": "Please hand me the scissors.",
+        "word": "scissors"
+      },
+      "imageUrl": "/demo/scissors.jpg",
+      "audioUrl": "/demo/scissors.wav"
+    },
+    {
+      "word": "umbrella",
+      "ladder": {
+        "cues": {
+          "category": "It is weather gear.",
+          "firstSound": "It starts with 'u'.",
+          "use": "You hold it up when it rains."
+        },
+        "syllables": 3,
+        "sentenceAlt": "Bring an umbrella outside today.",
+        "sentence": "Take your umbrella just in case.",
+        "word": "umbrella"
+      },
+      "imageUrl": "/demo/umbrella.jpg",
+      "audioUrl": "/demo/umbrella.wav"
+    },
+    {
+      "word": "wallet",
+      "ladder": {
+        "syllables": 2,
+        "word": "wallet",
+        "sentence": "My wallet is in my pocket.",
+        "cues": {
+          "use": "You keep cash and cards inside it.",
+          "firstSound": "It starts with 'w'.",
+          "category": "It is a personal item."
+        },
+        "sentenceAlt": "Did you drop your wallet?"
+      },
+      "imageUrl": "/demo/wallet.jpg",
+      "audioUrl": "/demo/wallet.wav"
+    },
+    {
+      "word": "kettle",
+      "ladder": {
+        "cues": {
+          "firstSound": "It starts with 'k'.",
+          "use": "You boil water in it for tea.",
+          "category": "It is a kitchen appliance."
+        },
+        "sentence": "Can you put the kettle on?",
+        "sentenceAlt": "I need the kettle.",
+        "syllables": 2,
+        "word": "kettle"
+      },
+      "imageUrl": "/demo/kettle.jpg",
+      "audioUrl": "/demo/kettle.wav"
+    },
+    {
+      "word": "keys",
+      "ladder": {
+        "sentenceAlt": "Grab your keys before we leave.",
+        "syllables": 1,
+        "word": "keys",
+        "cues": {
+          "category": "They are metal everyday objects.",
+          "use": "You turn them to open locked doors.",
+          "firstSound": "It starts with 'k'."
+        },
+        "sentence": "Did you find your keys?"
+      },
+      "imageUrl": "/demo/keys.jpg",
+      "audioUrl": "/demo/keys.wav"
+    }
+  ]
+}

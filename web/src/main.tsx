@@ -14,11 +14,17 @@ const LibraryPage = import.meta.env.DEV ? lazy(() => import('./dev/LibraryPage.t
 
 // Dev-only console hooks for checking models: await __wl.hybrid.buildLadder('kettle', 'only_in_cloud')
 if (import.meta.env.DEV && configured) {
-  void Promise.all([import('./ai/hybrid'), import('./ai/cloudMedia'), import('./data/store'), import('./firebase')]).then(
-    ([hybrid, media, store, fb]) => {
-      (globalThis as Record<string, unknown>).__wl = { hybrid, media, store, auth: fb.auth };
-    },
-  );
+  void Promise.all([
+    import('./ai/hybrid'),
+    import('./ai/cloudMedia'),
+    import('./data/store'),
+    import('./firebase'),
+    import('firebase/firestore'),
+  ]).then(([hybrid, media, store, fb, firestore]) => {
+    // __wl.offline(true) cuts Firestore's network to test offline saving.
+    const offline = (on: boolean) => (on ? firestore.disableNetwork(fb.db) : firestore.enableNetwork(fb.db));
+    (globalThis as Record<string, unknown>).__wl = { hybrid, media, store, auth: fb.auth, db: fb.db, offline };
+  });
 }
 
 function SetupNeeded() {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { getInviteCode, react, subscribeWins, type Win } from '../data/store';
 import { useProfile } from '../profile';
 
-const hints = (n: number) => (n >= 4 ? 'the word shown' : `${n} hint${n === 1 ? '' : 's'}`);
+const hints = (n: number) => (n >= 4 ? 'the word shown' : n === 0 ? 'no hints' : `${n} hint${n === 1 ? '' : 's'}`);
 
 /** Family "words found again" wall. Live via Firestore. */
 export function Wall({ onBack }: { onBack: () => void }) {

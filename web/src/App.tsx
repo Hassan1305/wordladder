@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ensureSignedIn, initRemoteConfig } from './firebase';
 import { loadLibraryIndex } from './library/words';
-import { loadProfile, savePrefs, type Prefs, type Profile } from './data/store';
+import { loadProfile, savePrefs, warmCache, type Prefs, type Profile } from './data/store';
 import { ProfileContext } from './profile';
 import { Home, type Screen } from './screens/Home';
 import { Onboard } from './screens/Onboard';
@@ -19,18 +19,17 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      await Promise.all([initRemoteConfig(), loadLibraryIndex()]);
-      const user = await ensureSignedIn();
+      const [user] = await Promise.all([ensureSignedIn(), initRemoteConfig(), loadLibraryIndex()]);
       setUid(user.uid);
       // A brand-new anonymous user can race Firestore's auth token on first load; retry once.
       const load = () => loadProfile(user.uid);
-      setProfile(
-        await load().catch(async (e) => {
-          if (e?.code !== 'permission-denied') throw e;
-          await new Promise((r) => setTimeout(r, 800));
-          return load();
-        }),
-      );
+      const p = await load().catch(async (e) => {
+        if (e?.code !== 'permission-denied') throw e;
+        await new Promise((r) => setTimeout(r, 800));
+        return load();
+      });
+      setProfile(p);
+      if (p) void warmCache(p.circleId);
     })()
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
@@ -46,8 +45,23 @@ export default function App() {
   const left = profile?.prefs.leftHanded ?? true;
 
   let body;
-  if (loading) body = <p className="cue cue-prompt">Loading…</p>;
-  else if (error) body = <p className="cue">Something went wrong: {error}</p>;
+  if (loading)
+    body = (
+      <section className="screen center">
+        <img className="hero-icon" src="/brand/icon.jpg" alt="" />
+        <p className="cue cue-prompt thinking">Loading…</p>
+      </section>
+    );
+  else if (error)
+    body = (
+      <section className="screen center">
+        <p className="cue">That didn’t load this time.</p>
+        <p className="muted">{navigator.onLine ? error : 'You seem to be offline. Connect once to set up WordLadder.'}</p>
+        <div className="actions">
+          <button className="primary" onClick={() => location.reload()}>↻ Try again</button>
+        </div>
+      </section>
+    );
   else if (!profile && uid) body = <Onboard uid={uid} onReady={setProfile} />;
   else if (screen === 'stuck') body = <Stuck onBack={home} onDescribe={() => setScreen('describe')} />;
   else if (screen === 'describe') body = <Describe onBack={home} />;

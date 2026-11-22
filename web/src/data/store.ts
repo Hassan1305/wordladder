@@ -5,21 +5,20 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromCache,
   getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
-  serverTimestamp,
+    serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { db, storage } from '../firebase';
+import { app, db } from '../firebase';
 import type { CueKind, LadderData } from '../ai/schemas';
 
 /** 'demo' = a visitor exploring the seeded demo circle (acts like the survivor). */
@@ -44,9 +43,9 @@ export interface Moment {
   word: string;
   category?: string;
   visual?: string;
-  cueLevelReached: number; // 1..3 = found after that many hints, 4 = word revealed
+  cueLevelReached: number; // 0..3 = found after that many hints, 4 = word revealed
   found: boolean;
-  source: 'camera' | 'describe';
+  source: 'camera' | 'describe' | 'practice';
   inferenceSource: string;
   platform: 'web';
 }
@@ -83,7 +82,11 @@ export async function loadProfile(uid: string): Promise<Profile | null> {
 }
 
 /** First launch on the survivor's device: create a private circle. */
-export async function createCircle(uid: string, displayName: string): Promise<Profile> {
+export async function createCircle(
+  uid: string,
+  displayName: string,
+  role: 'survivor' | 'demo' = 'survivor',
+): Promise<Profile> {
   const circleRef = doc(collection(db, 'circles'));
   const inviteCode = code6();
   // Circle doc must exist before the rules can check createdBy for the other writes.
@@ -91,8 +94,9 @@ export async function createCircle(uid: string, displayName: string): Promise<Pr
   const batch = writeBatch(db);
   batch.set(doc(db, 'invites', inviteCode), { circleId: circleRef.id });
   batch.set(doc(db, 'circles', circleRef.id, 'members', uid), { role: 'survivor', displayName });
+  // A demo visitor owns a private copy of the demo data and acts as the survivor.
   const profile: Omit<Profile, 'uid'> = {
-    role: 'survivor',
+    role,
     displayName,
     circleId: circleRef.id,
     prefs: DEFAULT_PREFS,
@@ -136,46 +140,52 @@ const wordId = (w: string) => w.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')
 /**
  * Log a stuck moment and update the per-word summary. A word moves to the
  * "words found again" wall when it is found with fewer hints than the first time.
+ *
+ * Works offline: writes are applied to the local cache at once and sync later,
+ * so callers should not wait for this (server acks never arrive while offline).
+ * No transaction, because transactions need a connection.
  */
 export async function logMoment(circleId: string, m: Moment) {
-  await addDoc(collection(db, 'circles', circleId, 'moments'), { ...m, createdAt: serverTimestamp() });
+  const warn = (e: unknown) => console.warn('logMoment sync failed', e);
+  addDoc(collection(db, 'circles', circleId, 'moments'), { ...m, createdAt: serverTimestamp() }).catch(warn);
   const id = wordId(m.word);
   const wordRef = doc(db, 'circles', circleId, 'words', id);
   const winRef = doc(db, 'circles', circleId, 'wins', id);
-  await runTransaction(db, async (tx) => {
-    const prev = await tx.get(wordRef);
-    if (!prev.exists()) {
-      tx.set(wordRef, {
-        word: m.word,
-        category: m.category ?? null,
-        visual: m.visual ?? null,
-        firstCueLevel: m.cueLevelReached,
-        bestCueLevel: m.cueLevelReached,
-        timesSeen: 1,
-        lastAt: serverTimestamp(),
-      });
-      return;
-    }
-    const p = prev.data();
-    tx.update(wordRef, {
-      bestCueLevel: Math.min(p.bestCueLevel, m.cueLevelReached),
-      timesSeen: (p.timesSeen ?? 0) + 1,
+  const prev = await getDoc(wordRef).catch(() => getDocFromCache(wordRef).catch(() => null));
+  if (!prev?.exists()) {
+    setDoc(wordRef, {
+      word: m.word,
+      category: m.category ?? null,
+      visual: m.visual ?? null,
+      firstCueLevel: m.cueLevelReached,
+      bestCueLevel: m.cueLevelReached,
+      timesSeen: 1,
       lastAt: serverTimestamp(),
-      ...(m.visual ? { visual: m.visual } : {}),
-    });
-    if (m.found && m.cueLevelReached < p.firstCueLevel) {
-      tx.set(
-        winRef,
-        {
-          word: m.word,
-          firstCueLevel: p.firstCueLevel,
-          latestCueLevel: m.cueLevelReached,
-          foundAgainAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
-    }
-  });
+      ...(m.source !== 'practice' ? { lastStuckAt: Timestamp.now() } : {}),
+    }).catch(warn);
+    return;
+  }
+  const p = prev.data();
+  updateDoc(wordRef, {
+    bestCueLevel: Math.min(p.bestCueLevel, m.cueLevelReached),
+    timesSeen: (p.timesSeen ?? 0) + 1,
+    lastAt: serverTimestamp(),
+    // Only real stuck moments (not practice runs) put a word in today's deck.
+    ...(m.source !== 'practice' ? { lastStuckAt: Timestamp.now() } : {}),
+    ...(m.visual ? { visual: m.visual } : {}),
+  }).catch(warn);
+  if (m.found && m.cueLevelReached < p.firstCueLevel) {
+    setDoc(
+      winRef,
+      { word: m.word, firstCueLevel: p.firstCueLevel, latestCueLevel: m.cueLevelReached, foundAgainAt: serverTimestamp() },
+      { merge: true },
+    ).catch(warn);
+  }
+}
+
+/** Read the word summaries once so they are in the offline cache. */
+export async function warmCache(circleId: string) {
+  await getDocs(collection(db, 'circles', circleId, 'words')).catch(() => {});
 }
 
 export async function todaysWords(circleId: string, max: number) {
@@ -183,7 +193,7 @@ export async function todaysWords(circleId: string, max: number) {
   start.setHours(0, 0, 0, 0);
   const q = query(
     collection(db, 'circles', circleId, 'words'),
-    where('lastAt', '>=', Timestamp.fromDate(start)),
+    where('lastStuckAt', '>=', Timestamp.fromDate(start)),
   );
   const snap = await getDocs(q);
   return snap.docs
@@ -239,7 +249,8 @@ const blobToDataUrl = (b: Blob) =>
  */
 export async function saveDeckAsset(circleId: string, date: string, name: string, blob: Blob) {
   if (import.meta.env.VITE_DECK_STORAGE === 'storage') {
-    const r = ref(storage, `circles/${circleId}/deck/${date}/${name}`);
+    const { getStorage, getDownloadURL, ref, uploadBytes } = await import('firebase/storage');
+    const r = ref(getStorage(app), `circles/${circleId}/deck/${date}/${name}`);
     await uploadBytes(r, blob, { contentType: blob.type });
     return getDownloadURL(r);
   }

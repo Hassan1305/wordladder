@@ -29,7 +29,7 @@ type Phase =
   | { k: 'thinking' }
   | { k: 'choose'; cands: Candidate[]; source: string; input: DescribeInput }
   | { k: 'ladder'; ladder: LadderData; source: string; category?: string }
-  | { k: 'saved'; word: string }
+  | { k: 'saved'; word: string; found: boolean }
   | { k: 'error' };
 
 /** Text-only, works offline on-device: tap tiles, get candidate words, then the cue ladder. */
@@ -53,9 +53,9 @@ export function Describe({ onBack }: { onBack: () => void }) {
     setPhase({ k: 'ladder', ladder: data, source, category });
   };
 
-  const done = async (level: number, found: boolean) => {
+  const done = (level: number, found: boolean) => {
     if (phase.k !== 'ladder' || !profile) return;
-    await logMoment(profile.circleId, {
+    void logMoment(profile.circleId, {
       word: phase.ladder.word,
       category: phase.category,
       cueLevelReached: level,
@@ -64,7 +64,7 @@ export function Describe({ onBack }: { onBack: () => void }) {
       inferenceSource: phase.source,
       platform: 'web',
     });
-    setPhase({ k: 'saved', word: phase.ladder.word });
+    setPhase({ k: 'saved', word: phase.ladder.word, found });
   };
 
   return (
@@ -102,7 +102,7 @@ export function Describe({ onBack }: { onBack: () => void }) {
         </>
       )}
 
-      {phase.k === 'thinking' && <p className="cue cue-prompt">Thinking…</p>}
+      {phase.k === 'thinking' && <p className="cue cue-prompt thinking">Thinking…</p>}
 
       {phase.k === 'choose' && (
         <>
@@ -131,6 +131,7 @@ export function Describe({ onBack }: { onBack: () => void }) {
       {phase.k === 'saved' && (
         <>
           <p className="word">{phase.word}</p>
+          <p className="cue">{phase.found ? 'You found it. 🎉' : 'Saved for tonight’s practice.'}</p>
           <div className="actions">
             <button className="primary" onClick={() => setPhase({ k: 'room' })}>🧩 Another word</button>
             <button onClick={onBack}>🏠 Home</button>

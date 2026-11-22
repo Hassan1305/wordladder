@@ -7,8 +7,11 @@ import { rc } from '../firebase';
 import { playUrl } from '../lib/audio';
 import { useProfile } from '../profile';
 
-const niceDate = (key: string) =>
-  new Date(`${key}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const niceDate = (key: string) => {
+  const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString('en-CA');
+  if (key === yesterday) return 'last night';
+  return new Date(`${key}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+};
 
 /**
  * Evening practice deck, built in the cloud from the day's stuck words.
@@ -21,35 +24,66 @@ export function Practice({ onBack }: { onBack: () => void }) {
   const [deckDate, setDeckDate] = useState<string | null>(null);
   const [todayCount, setTodayCount] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState('');
   const [i, setI] = useState(0);
+  const [foundCount, setFoundCount] = useState(0);
+  const [finished, setFinished] = useState(false);
 
   useEffect(() => {
     if (!profile) return;
     const cid = profile.circleId;
     void (async () => {
-      const [deck, words] = await Promise.all([loadLatestDeck(cid), todaysWords(cid, rc.num('max_deck_size'))]);
-      setTodayCount(words.length);
-      setDeckDate(deck?.date ?? null);
-      setCards(deck ? await resolveCards(cid, deck.cards) : []);
+      try {
+        const [deck, words] = await Promise.all([loadLatestDeck(cid), todaysWords(cid, rc.num('max_deck_size'))]);
+        setTodayCount(words.length);
+        setDeckDate(deck?.date ?? null);
+        setCards(deck ? await resolveCards(cid, deck.cards) : []);
+      } catch (e) {
+        console.warn(e);
+        setError('Practice didn’t load. Please check the connection and try again.');
+        setCards([]);
+      }
     })();
   }, [profile]);
 
+  const restart = () => {
+    setI(0);
+    setFoundCount(0);
+    setFinished(false);
+  };
+
   const build = async () => {
     if (!profile) return;
-    const words = await todaysWords(profile.circleId, rc.num('max_deck_size'));
-    if (!words.length) return;
+    setError('');
+    setBusy('Getting today’s words…');
     try {
+      const words = await todaysWords(profile.circleId, rc.num('max_deck_size'));
+      if (!words.length) return;
       const out = await buildDeck(profile.circleId, words, setBusy);
       setCards(await resolveCards(profile.circleId, out));
       setDeckDate(todayKey());
-      setI(0);
+      restart();
+    } catch (e) {
+      console.warn(e);
+      setError(
+        navigator.onLine
+          ? 'Today’s practice couldn’t be made just now. Please try again later.'
+          : 'Making practice needs a connection. Your words are saved, so try again when you’re online.',
+      );
     } finally {
       setBusy(null);
     }
   };
 
   const card = cards?.[i];
-  const canBuild = profile?.role !== 'demo' && todayCount > 0 && deckDate !== todayKey();
+  const canBuild = todayCount > 0 && deckDate !== todayKey();
+  const ladderOrder = profile?.prefs.cueOrder ?? ['use', 'category', 'firstSound'];
+
+  const next = (found: boolean) => {
+    if (found) setFoundCount((n) => n + 1);
+    if (i + 1 >= cards!.length) setFinished(true);
+    else setI(i + 1);
+  };
 
   return (
     <section className="screen">
@@ -58,23 +92,47 @@ export function Practice({ onBack }: { onBack: () => void }) {
         <SourceBadge source="in_cloud" />
       </header>
 
-      {busy && <p className="cue cue-prompt">{busy}</p>}
+      {busy && <p className="cue cue-prompt thinking">{busy}</p>}
+      {!busy && cards === null && <p className="cue cue-prompt thinking">Loading practice…</p>}
+      {error && !busy && <p className="muted" role="alert">{error}</p>}
 
-      {!busy && cards && cards.length === 0 && !canBuild && (
+      {!busy && cards && cards.length === 0 && !canBuild && !error && (
         <p className="cue cue-prompt">Words you get stuck on today will become tonight’s practice.</p>
       )}
 
-      {!busy && canBuild && (
-        <div className={card ? '' : 'actions'}>
-          <button className={card ? 'quiet' : 'primary big'} onClick={build}>
+      {!busy && canBuild && (!card || finished) && (
+        <div className="actions">
+          <button className="primary big" onClick={build}>
             ✨ Make today’s practice ({todayCount} word{todayCount === 1 ? '' : 's'})
+            <small>Pictures and voice are made in the cloud from the words, never from your photos.</small>
           </button>
         </div>
       )}
 
-      {!busy && card && (
+      {!busy && card && finished && (
         <>
-          {deckDate && deckDate !== todayKey() && <p className="muted">Practice from {niceDate(deckDate)}</p>}
+          <p className="word">🎉</p>
+          <p className="cue">
+            That’s the deck. You found {foundCount} of {cards!.length}.
+          </p>
+          <div className={canBuild ? '' : 'actions'}>
+            <button className={canBuild ? 'quiet' : 'primary'} onClick={restart}>🔁 Go again</button>
+            <button className="quiet" onClick={onBack}>🏠 Home</button>
+          </div>
+        </>
+      )}
+
+      {!busy && card && !finished && (
+        <>
+          {canBuild && (
+            <button className="quiet" onClick={build}>
+              ✨ Make today’s practice ({todayCount} word{todayCount === 1 ? '' : 's'})
+            </button>
+          )}
+          <p className="muted">
+            {deckDate && deckDate !== todayKey() ? `Practice from ${niceDate(deckDate)} · ` : ''}Card {i + 1} of{' '}
+            {cards!.length}
+          </p>
           {card.imageUrl && <img className="card-img" src={card.imageUrl} alt="" />}
           {card.audioUrl && (
             <button className="quiet" onClick={() => playUrl(card.audioUrl!)}>🔊 Listen</button>
@@ -82,24 +140,21 @@ export function Practice({ onBack }: { onBack: () => void }) {
           <Ladder
             key={`${i}-${card.word}`}
             ladder={card.ladder}
-            cueOrder={profile?.prefs.cueOrder ?? ['use', 'category', 'firstSound']}
-            onDone={async (level, found) => {
+            cueOrder={ladderOrder}
+            onDone={(level, found) => {
               if (profile) {
-                await logMoment(profile.circleId, {
+                void logMoment(profile.circleId, {
                   word: card.word,
                   cueLevelReached: level,
                   found,
-                  source: 'describe',
+                  source: 'practice',
                   inferenceSource: 'practice',
                   platform: 'web',
                 });
               }
-              setI((n) => (n + 1) % cards!.length);
+              next(found);
             }}
           />
-          <p className="muted">
-            Card {i + 1} of {cards!.length}
-          </p>
         </>
       )}
     </section>
