@@ -3,7 +3,7 @@
 // and public/brand via the dev server. Skips pictures that already exist.
 import { useState } from 'react';
 import { generateIllustration, generateSpeech } from '../ai/cloudMedia';
-import { LIBRARY, slug, TILE_PICTURES } from '../library/words';
+import { LIBRARY, slug, TILE_PICTURES, type LibraryWord } from '../library/words';
 import { shrinkImage } from '../lib/image';
 
 interface Job {
@@ -39,6 +39,16 @@ const BRAND: Job[] = [
   },
 ];
 
+/** People and places need a scene, not the "single object, no people" default. */
+const libraryPrompt = (w: LibraryWord) =>
+  w.category === 'person'
+    ? `A simple, friendly, clearly recognisable illustration of a ${w.word}: ${w.visual}. ` +
+      'Head and shoulders, centred, plain warm off-white background, soft colours, warm and respectful, no text.'
+    : w.category === 'place'
+      ? `A simple, friendly, clearly recognisable illustration of a ${w.word}: ${w.visual}. ` +
+        'Small, uncluttered scene, soft colours, warm daylight, no people in focus, no text, no signs with words.'
+      : undefined;
+
 const exists = async (path: string) => {
   const r = await fetch(`/${path}`, { method: 'HEAD' });
   return r.ok && /^(image|audio)\//.test(r.headers.get('content-type') ?? '');
@@ -68,7 +78,7 @@ export default function LibraryPage() {
           ? LIBRARY.map((w) => ({
               path: `library/${slug(w.word)}.jpg`,
               maxSide: 640,
-              run: () => generateIllustration(w.word, w.visual, { aspectRatio: '1:1' }),
+              run: () => generateIllustration(w.word, w.visual, { aspectRatio: '1:1', prompt: libraryPrompt(w) }),
             }))
           : which === 'tiles'
             ? Object.entries(TILE_PICTURES).map(([label, desc]) => ({

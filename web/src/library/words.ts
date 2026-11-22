@@ -93,6 +93,72 @@ export const LIBRARY: LibraryWord[] = [
   { word: 'scissors', category: 'tool', visual: 'pair of scissors with orange handles' },
   { word: 'hammer', category: 'tool', visual: 'hammer with a wooden handle' },
   { word: 'broom', category: 'tool', visual: 'long broom' },
+  // Kitchen tools and more food
+  { word: 'spatula', category: 'kitchen thing', visual: 'black plastic cooking spatula' },
+  { word: 'whisk', category: 'kitchen thing', visual: 'steel balloon whisk' },
+  { word: 'tin opener', category: 'kitchen thing', visual: 'hand-held tin opener with red handles' },
+  { word: 'saucepan', category: 'kitchen thing', visual: 'steel saucepan with a lid' },
+  { word: 'tray', category: 'kitchen thing', visual: 'round wooden serving tray' },
+  { word: 'microwave', category: 'kitchen thing', visual: 'white microwave oven' },
+  { word: 'biscuit', category: 'food', visual: 'round digestive biscuit' },
+  { word: 'soup', category: 'food', visual: 'bowl of tomato soup' },
+  { word: 'potato', category: 'food', visual: 'brown potato' },
+  { word: 'carrot', category: 'food', visual: 'orange carrot with green leaves' },
+  { word: 'rice', category: 'food', visual: 'bowl of white rice' },
+  { word: 'juice', category: 'drink', visual: 'glass of orange juice' },
+  // More clothes
+  { word: 'dress', category: 'clothing', visual: 'blue summer dress' },
+  { word: 'scarf', category: 'clothing', visual: 'red knitted scarf' },
+  { word: 'gloves', category: 'clothing', visual: 'pair of brown wool gloves' },
+  { word: 'belt', category: 'clothing', visual: 'brown leather belt with a buckle' },
+  { word: 'pyjamas', category: 'clothing', visual: 'folded striped pyjamas' },
+  { word: 'dressing gown', category: 'clothing', visual: 'soft blue dressing gown on a hook' },
+  { word: 'tie', category: 'clothing', visual: 'navy striped tie' },
+  { word: 'boots', category: 'clothing', visual: 'pair of brown walking boots' },
+  // Tools
+  { word: 'screwdriver', category: 'tool', visual: 'screwdriver with a yellow handle' },
+  { word: 'spade', category: 'tool', visual: 'garden spade with a wooden handle' },
+  { word: 'ladder', category: 'tool', visual: 'aluminium step ladder' },
+  { word: 'torch', category: 'tool', visual: 'black torch with a beam of light' },
+  { word: 'tape measure', category: 'tool', visual: 'yellow tape measure' },
+  { word: 'saw', category: 'tool', visual: 'hand saw with a wooden handle' },
+  { word: 'watering can', category: 'tool', visual: 'green watering can' },
+  { word: 'mop', category: 'tool', visual: 'mop in a bucket' },
+  // People
+  { word: 'doctor', category: 'person', visual: 'friendly doctor in a white coat with a stethoscope' },
+  { word: 'nurse', category: 'person', visual: 'smiling nurse in a blue uniform' },
+  { word: 'wife', category: 'person', visual: 'smiling older woman with grey hair' },
+  { word: 'husband', category: 'person', visual: 'smiling older man with grey hair and glasses' },
+  { word: 'son', category: 'person', visual: 'man in his thirties in a jumper, smiling' },
+  { word: 'daughter', category: 'person', visual: 'woman in her thirties, smiling' },
+  { word: 'grandchild', category: 'person', visual: 'young child smiling and waving' },
+  { word: 'baby', category: 'person', visual: 'happy baby in a yellow blanket' },
+  { word: 'neighbour', category: 'person', visual: 'friendly older man waving over a garden fence' },
+  { word: 'postman', category: 'person', visual: 'postman in a uniform holding letters' },
+  { word: 'friend', category: 'person', visual: 'two older friends laughing together over tea' },
+  { word: 'carer', category: 'person', visual: 'carer kindly helping an older woman stand up' },
+  // Places
+  { word: 'shop', category: 'place', visual: 'small corner shop with an awning' },
+  { word: 'park', category: 'place', visual: 'green park with a path and trees' },
+  { word: 'church', category: 'place', visual: 'small stone church with a spire' },
+  { word: 'hospital', category: 'place', visual: 'large hospital building with an ambulance outside' },
+  { word: 'bank', category: 'place', visual: 'bank building with pillars' },
+  { word: 'pharmacy', category: 'place', visual: 'pharmacy shop front with a green cross' },
+  { word: 'garden', category: 'place', visual: 'small back garden with flowers and a lawn' },
+  { word: 'supermarket', category: 'place', visual: 'supermarket aisle with a trolley' },
+  { word: 'post office', category: 'place', visual: 'post office front with a red post box' },
+  { word: 'cafe', category: 'place', visual: 'cosy cafe with small tables' },
+  { word: 'beach', category: 'place', visual: 'sandy beach with blue sea' },
+  { word: 'station', category: 'place', visual: 'train station platform with a train' },
+  // Outside
+  { word: 'tree', category: 'outdoor thing', visual: 'green leafy oak tree' },
+  { word: 'bench', category: 'outdoor thing', visual: 'wooden park bench' },
+  { word: 'bicycle', category: 'outdoor thing', visual: 'blue bicycle' },
+  { word: 'gate', category: 'outdoor thing', visual: 'wooden garden gate' },
+  { word: 'bird', category: 'animal', visual: 'small robin on a branch' },
+  { word: 'letter', category: 'everyday thing', visual: 'envelope with a stamp' },
+  { word: 'money', category: 'everyday thing', visual: 'coins and a banknote' },
+  { word: 'grass', category: 'garden', visual: 'patch of green grass' },
 ];
 
 export const slug = (w: string) => w.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -114,9 +180,20 @@ export function libraryEntry(word: string) {
   return BY_SLUG.get(slug(word));
 }
 
+/** Other common names (often US English) that should show an existing picture. */
+const ALIASES: Record<string, string> = {
+  pants: 'trousers', yard: 'garden', jacket: 'coat', sweater: 'jumper', pullover: 'jumper',
+  flashlight: 'torch', 'trash-can': 'bin', garbage: 'bin', 'can-opener': 'tin-opener', cookie: 'biscuit',
+  couch: 'sofa', tv: 'television', cellphone: 'phone', mobile: 'phone', spectacles: 'glasses', purse: 'wallet',
+  refrigerator: 'fridge', bathtub: 'bath', sneakers: 'shoes', trainers: 'shoes', mailman: 'postman',
+  'drugstore': 'pharmacy', chemist: 'pharmacy', store: 'shop', bike: 'bicycle', pot: 'saucepan', pills: 'medicine',
+  grandson: 'grandchild', granddaughter: 'grandchild', caregiver: 'carer', mail: 'letter',
+};
+
 /** URL of the library picture for a word, if one exists. */
 export function libraryImage(word: string): string | undefined {
-  const s = slug(word);
+  const raw = slug(word);
+  const s = ALIASES[raw] ?? raw;
   if (available.has(s)) return `/library/${s}.jpg`;
   // Simple plural/singular match: "spoons" -> "spoon", "key" -> "keys".
   for (const alt of [s.replace(/s$/, ''), `${s}s`]) if (available.has(alt)) return `/library/${alt}.jpg`;
