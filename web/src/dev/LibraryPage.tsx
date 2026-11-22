@@ -46,7 +46,9 @@ const libraryPrompt = (w: LibraryWord) =>
       'Head and shoulders, centred, plain warm off-white background, soft colours, warm and respectful, no text.'
     : w.category === 'place'
       ? `A simple, friendly, clearly recognisable illustration of a ${w.word}: ${w.visual}. ` +
-        'Small, uncluttered scene, soft colours, warm daylight, no people in focus, no text, no signs with words.'
+        'One clearly recognisable building or spot, shown as a small vignette floating on a plain warm off-white ' +
+        'background (no sky, no landscape filling the frame), centred, soft colours, same flat friendly style as a ' +
+        'single-object icon, no people, no text, no letters, no signs with words.'
       : undefined;
 
 const exists = async (path: string) => {
@@ -87,7 +89,7 @@ export default function LibraryPage() {
                 run: () =>
                   generateIllustration('', '', {
                     aspectRatio: '1:1',
-                    prompt: `A simple, friendly, clearly recognisable illustration of ${desc}. Soft colours, plain warm off-white background, no text.`,
+                    prompt: `A simple, friendly, clearly recognisable illustration of ${desc}. Shown as a small vignette floating on a plain warm off-white background (no sky or landscape filling the frame), centred, soft colours, no people, no text.`,
                   }),
               }))
             : BRAND;
