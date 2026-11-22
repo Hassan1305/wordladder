@@ -1,7 +1,7 @@
 // Cloud-only generation for the evening practice deck: Nano Banana images and Gemini TTS.
 // Images are drawn from a short TEXT description, never from the user's photo.
-import { getGenerativeModel, ResponseModality } from 'firebase/ai';
-import { mediaAi as ai, rc } from '../firebase';
+import { getGenerativeModel, ResponseModality, type ImageConfigAspectRatio } from 'firebase/ai';
+import { ai as mainAi, mediaAi as ai, rc } from '../firebase';
 import { pcmToWav } from '../lib/audio';
 
 function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
@@ -11,22 +11,44 @@ function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-export async function generateIllustration(word: string, visual: string): Promise<Blob> {
+export const illustrationPrompt = (word: string, visual: string) =>
+  `A simple, friendly, clearly recognisable illustration of a ${word}: ${visual}. ` +
+  `Single object, centred, plain warm off-white background, soft colours, no text, no people.`;
+
+export async function generateIllustration(
+  word: string,
+  visual: string,
+  opts: { prompt?: string; aspectRatio?: ImageConfigAspectRatio } = {},
+): Promise<Blob> {
   const model = getGenerativeModel(ai, {
     model: rc.str('image_model'),
-    generationConfig: { responseModalities: [ResponseModality.TEXT, ResponseModality.IMAGE] },
+    generationConfig: {
+      responseModalities: [ResponseModality.TEXT, ResponseModality.IMAGE],
+      ...(opts.aspectRatio ? { imageConfig: { aspectRatio: opts.aspectRatio } } : {}),
+    },
   });
-  const res = await model.generateContent(
-    `A simple, friendly, clearly recognisable illustration of a ${word}: ${visual}. ` +
-      `Single object, centred, plain light background, soft colours, no text, no people.`,
-  );
+  const res = await model.generateContent(opts.prompt ?? illustrationPrompt(word, visual));
   const img = res.response.inlineDataParts()?.find((p) => p.inlineData.mimeType.startsWith('image/'));
   if (!img) throw new Error(`No image returned for ${word}`);
   return new Blob([b64ToBytes(img.inlineData.data)], { type: img.inlineData.mimeType });
 }
 
+/**
+ * Gemini TTS. Tries the media (quota) project first, then the main project,
+ * whose free tier also covers TTS, so voice keeps working after the quota ends.
+ */
 export async function generateSpeech(text: string): Promise<Blob> {
-  const model = getGenerativeModel(ai, {
+  try {
+    return await speechFrom(ai, text);
+  } catch (e) {
+    if (ai === mainAi) throw e;
+    console.warn('TTS on media project failed, using main project', e);
+    return speechFrom(mainAi, text);
+  }
+}
+
+async function speechFrom(target: typeof ai, text: string): Promise<Blob> {
+  const model = getGenerativeModel(target, {
     model: rc.str('tts_model'),
     generationConfig: {
       responseModalities: [ResponseModality.AUDIO],

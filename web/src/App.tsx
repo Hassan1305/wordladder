@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ensureSignedIn, initRemoteConfig } from './firebase';
+import { loadLibraryIndex } from './library/words';
 import { loadProfile, savePrefs, type Prefs, type Profile } from './data/store';
 import { ProfileContext } from './profile';
 import { Home, type Screen } from './screens/Home';
@@ -18,7 +19,7 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      await initRemoteConfig();
+      await Promise.all([initRemoteConfig(), loadLibraryIndex()]);
       const user = await ensureSignedIn();
       setUid(user.uid);
       // A brand-new anonymous user can race Firestore's auth token on first load; retry once.

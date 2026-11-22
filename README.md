@@ -18,7 +18,9 @@ Built for Google #BuildHybridAI 2026 with **Firebase AI Logic** hybrid inference
 | "Ask the cloud" for a photo | Cloud | `ONLY_IN_CLOUD`, asked per photo | Only with explicit consent |
 | Practice deck ladder | Cloud first | `PREFER_IN_CLOUD` | Not urgent, so we use the higher-quality model |
 | Practice deck illustration (Nano Banana) | Cloud | cloud model | Image generation isn't available on-device. It is drawn from a **text description**, never from the photo |
-| Practice deck audio (Gemini TTS) | Cloud | cloud model | Natural voice, cached in Storage |
+| Practice deck audio (Gemini TTS) | Cloud | cloud model | Natural voice, saved with the deck |
+| Picture library (77 everyday words + 10 tiles) | Cloud, generated once | Nano Banana | Bundled as static files, so cards and picture choices work offline and without image quota |
+| Word voice clips (77 words) | Cloud, generated once | Gemini TTS | The revealed word is spoken in a natural voice even offline |
 
 Code: [`web/src/ai/hybrid.ts`](web/src/ai/hybrid.ts) (hybrid models), [`web/src/ai/cloudMedia.ts`](web/src/ai/cloudMedia.ts) (image and TTS). The app shows a small badge saying whether each result was produced on-device or in the cloud. It uses `response.inferenceSource` and can be switched off in Settings.
 
@@ -56,6 +58,16 @@ Requirements: Node 20+. For on-device AI you also need desktop Chrome 139+ on ha
    ```bash
    npx firebase-tools deploy --only firestore:rules,storage,hosting
    ```
+
+## Picture library
+
+[`web/public/library`](web/public/library) holds a picture and a short voice clip for 77 everyday words (kettle, glasses, keys…), plus pictures for the "Describe it" tiles. They were generated once with Nano Banana and Gemini TTS through Firebase AI Logic, using the same code paths as the app ([`web/src/dev/LibraryPage.tsx`](web/src/dev/LibraryPage.tsx)).
+
+- Practice cards use a library picture when one exists and only call Nano Banana for other words.
+- "Is it one of these?" choices show the picture next to each word.
+- When a word is revealed, its voice clip plays, falling back to the device voice.
+
+To add words, edit [`web/src/library/words.ts`](web/src/library/words.ts), run `npm run dev`, open `http://localhost:5180/?library`, and click the buttons. Existing files are skipped.
 
 ## Demo account for judges
 

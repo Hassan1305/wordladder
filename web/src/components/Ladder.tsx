@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CueKind, LadderData } from '../ai/schemas';
-import { speak } from '../lib/audio';
+import { sayWord, speak } from '../lib/audio';
 
 const CUE_ICON: Record<CueKind, string> = { use: '✋', category: '🗂️', firstSound: '🔤' };
 
@@ -27,7 +27,7 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt }: Props) {
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (revealed) speak(ladder.sentence);
+    if (revealed) sayWord(ladder.word, ladder.sentence);
   }, [revealed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = (found: boolean) => {

@@ -7,6 +7,7 @@ import { logMoment } from '../data/store';
 import { rc } from '../firebase';
 import { useProfile } from '../profile';
 import { shrinkImage } from '../lib/image';
+import { WordPic } from '../components/Pic';
 
 type Phase =
   | { k: 'camera' }
@@ -145,7 +146,10 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
           <p className="cue">Is it one of these?</p>
           <div className="actions">
             {phase.id.candidates.map((c: Candidate, i) => (
-              <button key={c.word} onClick={() => startLadder(phase.id, i)}>{c.word}</button>
+              <button key={c.word} className="choice" onClick={() => startLadder(phase.id, i)}>
+                <WordPic word={c.word} />
+                {c.word}
+              </button>
             ))}
             <button className="quiet" onClick={onDescribe}>🧩 Describe it instead</button>
           </div>

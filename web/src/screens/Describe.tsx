@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { buildLadder, describeCandidates, type DescribeInput } from '../ai/hybrid';
 import type { Candidate, LadderData } from '../ai/schemas';
 import { Ladder } from '../components/Ladder';
+import { TilePic, WordPic } from '../components/Pic';
 import { SourceBadge } from '../components/SourceBadge';
 import { logMoment } from '../data/store';
 import { useProfile } from '../profile';
 
-// TODO: replace emoji with a bundled offline icon set.
+// Tiles show bundled pictures (public/library/tile-*.jpg), falling back to emoji.
 const ROOMS = [
   ['kitchen', '🍳'],
   ['bathroom', '🛁'],
@@ -79,7 +80,7 @@ export function Describe({ onBack }: { onBack: () => void }) {
           <div className="tiles">
             {ROOMS.map(([r, icon]) => (
               <button key={r} className="tile" onClick={() => setPhase({ k: 'kind', input: { room: r } })}>
-                <span aria-hidden>{icon}</span>
+                <TilePic label={r} emoji={icon} />
                 {r}
               </button>
             ))}
@@ -93,7 +94,7 @@ export function Describe({ onBack }: { onBack: () => void }) {
           <div className="tiles">
             {KINDS.map(([kind, icon]) => (
               <button key={kind} className="tile" onClick={() => suggest({ ...phase.input, kind })}>
-                <span aria-hidden>{icon}</span>
+                <TilePic label={kind} emoji={icon} />
                 {kind}
               </button>
             ))}
@@ -108,7 +109,10 @@ export function Describe({ onBack }: { onBack: () => void }) {
           <p className="cue">Is it one of these?</p>
           <div className="actions">
             {phase.cands.map((c) => (
-              <button key={c.word} onClick={() => pick(c.word, phase.input.kind)}>{c.word}</button>
+              <button key={c.word} className="choice" onClick={() => pick(c.word, phase.input.kind)}>
+                <WordPic word={c.word} />
+                {c.word}
+              </button>
             ))}
             <button className="quiet" onClick={() => setPhase({ k: 'room' })}>↩️ None of these</button>
           </div>

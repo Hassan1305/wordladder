@@ -8,6 +8,9 @@ const App = lazy(() => import('./App.tsx'));
 // Dev-only: /?seed opens the demo-account seeder (never shipped in production builds).
 const seeding = import.meta.env.DEV && new URLSearchParams(location.search).has('seed');
 const SeedPage = import.meta.env.DEV ? lazy(() => import('./dev/SeedPage.tsx')) : () => null;
+// Dev-only: /?library opens the picture-library generator.
+const libraryGen = import.meta.env.DEV && new URLSearchParams(location.search).has('library');
+const LibraryPage = import.meta.env.DEV ? lazy(() => import('./dev/LibraryPage.tsx')) : () => null;
 
 // Dev-only console hooks for checking models: await __wl.hybrid.buildLadder('kettle', 'only_in_cloud')
 if (import.meta.env.DEV && configured) {
@@ -36,7 +39,7 @@ function SetupNeeded() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {configured ? (
-      <Suspense fallback={null}>{seeding ? <SeedPage /> : <App />}</Suspense>
+      <Suspense fallback={null}>{seeding ? <SeedPage /> : libraryGen ? <LibraryPage /> : <App />}</Suspense>
     ) : (
       <SetupNeeded />
     )}

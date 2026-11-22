@@ -3,6 +3,7 @@
 import { buildLadder, InferenceMode } from '../ai/hybrid';
 import { generateIllustration, generateSpeech } from '../ai/cloudMedia';
 import { shrinkImage } from '../lib/image';
+import { libraryEntry, libraryImage } from '../library/words';
 import { resolveDeckAsset, saveDeck, saveDeckAsset, todayKey, type DeckCard } from './store';
 
 export interface DeckWord {
@@ -23,11 +24,17 @@ export async function buildDeck(
     // Richer cloud ladder for practice (not time-critical).
     const { data: ladder } = await buildLadder(w.word, InferenceMode.PREFER_IN_CLOUD);
     const card: DeckCard = { word: w.word, ladder };
-    try {
-      const img = await generateIllustration(w.word, w.visual ?? w.category ?? '');
-      card.imageUrl = await saveDeckAsset(circleId, date, `${w.word}.jpg`, await shrinkImage(img));
-    } catch (e) {
-      console.warn('image failed', w.word, e);
+    // Use the bundled picture library when it has the word (no cloud call, works
+    // forever); otherwise draw a new one with Nano Banana from the text description.
+    card.imageUrl = libraryImage(w.word);
+    if (!card.imageUrl) {
+      try {
+        const visual = w.visual ?? libraryEntry(w.word)?.visual ?? w.category ?? '';
+        const img = await generateIllustration(w.word, visual);
+        card.imageUrl = await saveDeckAsset(circleId, date, `${w.word}.jpg`, await shrinkImage(img));
+      } catch (e) {
+        console.warn('image failed (card will have no picture)', w.word, e);
+      }
     }
     try {
       const audio = await generateSpeech(`${w.word}. ${ladder.sentence}`);

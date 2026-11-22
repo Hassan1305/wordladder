@@ -37,3 +37,22 @@ export function speak(text: string) {
 export function playUrl(url: string) {
   void new Audio(url).play();
 }
+
+/**
+ * Say a word in the bundled Gemini TTS voice (public/library/<word>.wav, generated
+ * once through Firebase AI Logic), then optionally a sentence. Falls back to the
+ * OS voice when there is no clip for the word.
+ */
+export function sayWord(word: string, then?: string) {
+  const slug = word.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const a = new Audio(`/library/${slug}.wav`);
+  let fellBack = false;
+  const fallback = () => {
+    if (fellBack) return;
+    fellBack = true;
+    speak(then ? `${word}. ${then}` : word);
+  };
+  a.onerror = fallback;
+  if (then) a.onended = () => speak(then);
+  a.play().catch(fallback);
+}
