@@ -219,9 +219,22 @@ export async function react(circleId: string, winId: string, uid: string) {
 
 export const todayKey = () => new Date().toLocaleDateString('en-CA'); // yyyy-mm-dd
 
+/** Decks made on Android keep cards as one JSON text field ("cardsJson"); web decks use nested maps. */
+function deckData(data: Record<string, unknown>): { status: string; cards: DeckCard[] } {
+  let cards = (data.cards as DeckCard[] | undefined) ?? [];
+  if (typeof data.cardsJson === 'string') {
+    try {
+      cards = JSON.parse(data.cardsJson) as DeckCard[];
+    } catch {
+      /* keep nested cards */
+    }
+  }
+  return { status: (data.status as string) ?? 'ready', cards };
+}
+
 export async function loadDeck(circleId: string, date = todayKey()) {
   const snap = await getDoc(doc(db, 'circles', circleId, 'decks', date));
-  return snap.exists() ? (snap.data() as { status: string; cards: DeckCard[] }) : null;
+  return snap.exists() ? deckData(snap.data()) : null;
 }
 
 /** Most recent deck (today's if it exists), so an older deck still shows on a quiet day. */
@@ -229,7 +242,7 @@ export async function loadLatestDeck(circleId: string) {
   const q = query(collection(db, 'circles', circleId, 'decks'), orderBy('createdAt', 'desc'), limit(1));
   const snap = await getDocs(q);
   const d = snap.docs[0];
-  return d ? { date: d.id, ...(d.data() as { status: string; cards: DeckCard[] }) } : null;
+  return d ? { date: d.id, ...deckData(d.data()) } : null;
 }
 
 export async function saveDeck(circleId: string, cards: DeckCard[], date = todayKey()) {

@@ -98,3 +98,25 @@ The dev-only seeder ([`web/src/dev/seed.ts`](web/src/dev/seed.ts)) builds a demo
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).
+
+## Android app (`android/`)
+
+Native Kotlin + Jetpack Compose app with the same features and the same Firebase data as the web app.
+
+- **Hybrid AI:** Firebase AI Logic with on-device Gemini Nano (ML Kit Prompt API via AICore) and cloud Gemini fallback. Photos are identified on the phone when the model is available; the app checks once at start-up and goes straight to the cloud (with the person's consent for photos) on phones without it.
+- **Shared library:** pictures, Gemini TTS voice clips and the demo deck are read from `web/public` as app assets, so both apps ship the same media.
+- **Offline:** Firestore's local cache, the bundled library and the phone's own text-to-speech keep the core flow working without a connection.
+
+Build: copy the Firebase web config values into `android/local.properties` (gitignored):
+
+```
+sdk.dir=/path/to/Android/sdk
+firebase.apiKey=...
+firebase.appId=1:...:android:...
+firebase.projectId=...
+firebase.senderId=...
+firebase.storageBucket=...
+appcheck.debugToken=...   # registered in Firebase console > App Check > Manage debug tokens
+```
+
+then `cd android && ./gradlew assembleRelease`. The APK is in `app/build/outputs/apk/release/`.
