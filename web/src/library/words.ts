@@ -1,3 +1,4 @@
+import type { LadderData } from '../ai/schemas';
 // Picture library: everyday words with a short visual description.
 // Pictures in public/library/<slug>.jpg were generated once with Nano Banana
 // through Firebase AI Logic (see src/dev/libraryGen.ts) and ship as static files,
@@ -170,13 +171,61 @@ const BY_SLUG = new Map(LIBRARY.map((w) => [slug(w.word), w]));
 /** Words whose picture has been generated (filled from public/library/index.json). */
 let available = new Set<string>();
 
+interface Entry {
+  rooms: string[];
+  kinds: string[];
+  ladder: LadderData;
+}
+/** Hand-written hints for every library word (public/library/ladders.json): no AI call needed. */
+let entries = new Map<string, Entry>();
+
 export async function loadLibraryIndex() {
   try {
-    const res = await fetch('/library/index.json');
-    if (res.ok) available = new Set((await res.json()) as string[]);
+    const [idx, lad] = await Promise.all([fetch('/library/index.json'), fetch('/library/ladders.json')]);
+    if (idx.ok) available = new Set((await idx.json()) as string[]);
+    if (lad.ok) {
+      const raw = (await lad.json()) as Record<string, string[] | string>;
+      entries = new Map(
+        Object.entries(raw)
+          .filter(([k, v]) => !k.startsWith('_') && Array.isArray(v))
+          .map(([key, v]) => {
+            const [rooms, kinds, use, category, fs, sentence, sentenceAlt] = v as string[];
+            const word = key.replace(/-/g, ' ');
+            const syllables = Math.max(1, (word.match(/[aeiouy]+/g)?.length ?? 1) - (word.endsWith('e') ? 1 : 0));
+            const ladder: LadderData = {
+              word,
+              cues: { use, category, firstSound: `It starts with '${fs}'.` },
+              syllables,
+              sentence,
+              sentenceAlt,
+            };
+            return [key, { rooms: rooms.split('|'), kinds: kinds.split('|'), ladder }];
+          }),
+      );
+    }
   } catch {
     /* offline or not generated yet */
   }
+}
+
+/** Library slug for a word, following aliases and simple plurals. */
+function resolve(word: string): string | undefined {
+  const raw = slug(word);
+  const s = ALIASES[raw] ?? raw;
+  return [s, s.replace(/s$/, ''), `${s}s`].find((x) => available.has(x));
+}
+
+/** Built-in hints for a word, if it is in the library. */
+export function libraryLadder(word: string): LadderData | undefined {
+  const s = resolve(word);
+  return s ? entries.get(s)?.ladder : undefined;
+}
+
+/** Library words for a "Describe it" room and kind. People and places fit any room. */
+export function wordsFor(room: string, kind: string): string[] {
+  const ofKind = [...entries].filter(([, e]) => e.kinds.includes(kind));
+  const inRoom = ofKind.filter(([, e]) => e.rooms.includes('*') || e.rooms.includes(room));
+  return (inRoom.length ? inRoom : ofKind).map(([k]) => k);
 }
 
 export function libraryEntry(word: string) {
@@ -195,12 +244,8 @@ const ALIASES: Record<string, string> = {
 
 /** URL of the library picture for a word, if one exists. */
 export function libraryImage(word: string): string | undefined {
-  const raw = slug(word);
-  const s = ALIASES[raw] ?? raw;
-  if (available.has(s)) return `/library/${s}.jpg`;
-  // Simple plural/singular match: "spoons" -> "spoon", "key" -> "keys".
-  for (const alt of [s.replace(/s$/, ''), `${s}s`]) if (available.has(alt)) return `/library/${alt}.jpg`;
-  return undefined;
+  const s = resolve(word);
+  return s ? `/library/${s}.jpg` : undefined;
 }
 
 /** Pictures for the "Describe it" tiles, keyed by tile label. */
@@ -216,4 +261,5 @@ export const TILE_PICTURES: Record<string, string> = {
   person: 'a friendly older man and woman waving',
   place: 'a big red map location pin standing above a tiny town of a house, a shop and a church',
 };
-export const tileImage = (label: string) => `/library/tile-${slug(label)}.jpg`;
+export const tileImage = (label: string) =>
+  label === 'thing' ? '/library/lamp.jpg' : `/library/tile-${slug(label)}.jpg`;

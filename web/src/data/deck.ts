@@ -36,7 +36,10 @@ export async function buildDeck(
         console.warn('image failed (card will have no picture)', w.word, e);
       }
     }
-    try {
+    // Library words ship with a recorded voice clip too: no cloud call needed.
+    const pic = libraryImage(w.word);
+    if (pic) card.audioUrl = pic.replace(/\.jpg$/, '.wav');
+    else try {
       const audio = await generateSpeech(`${w.word}. ${ladder.sentence}`);
       card.audioUrl = await saveDeckAsset(circleId, date, `${w.word}.wav`, audio);
     } catch (e) {

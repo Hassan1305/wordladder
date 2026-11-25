@@ -1,89 +1,85 @@
 import { useState } from 'react';
-import { buildLadder, describeCandidates, type DescribeInput } from '../ai/hybrid';
-import type { Candidate, LadderData } from '../ai/schemas';
+import type { LadderData } from '../ai/schemas';
+import { templateLadder } from '../ai/validate';
 import { Ladder } from '../components/Ladder';
-import { TilePic, WordPic } from '../components/Pic';
+import { TilePic } from '../components/Pic';
 import { SourceBadge } from '../components/SourceBadge';
 import { logMoment } from '../data/store';
+import { libraryImage, libraryLadder, wordsFor } from '../library/words';
 import { useProfile } from '../profile';
 
 // Tiles show bundled pictures (public/library/tile-*.jpg), falling back to emoji.
 const ROOMS = [
-  ['kitchen', '🍳'],
-  ['bathroom', '🛁'],
-  ['bedroom', '🛏️'],
-  ['living room', '🛋️'],
-  ['outside', '🌳'],
+  ['kitchen', '🍳', 'Kitchen'],
+  ['bathroom', '🛁', 'Bathroom'],
+  ['bedroom', '🛏️', 'Bedroom'],
+  ['living room', '🛋️', 'Living room'],
+  ['outside', '🌳', 'Outside'],
 ];
 const KINDS = [
-  ['food', '🍎'],
-  ['tool', '🔧'],
-  ['clothing', '👕'],
-  ['person', '🧑'],
-  ['place', '📍'],
+  ['food', '🍎', 'Food or drink'],
+  ['tool', '🔧', 'Tool'],
+  ['clothing', '👕', 'Clothes'],
+  ['thing', '💡', 'Other thing'],
+  ['person', '🧑', 'Person'],
+  ['place', '📍', 'Place'],
 ];
-
-const KIND_ICON: Record<string, string> = Object.fromEntries(KINDS);
 
 type Phase =
   | { k: 'room' }
-  | { k: 'kind'; input: DescribeInput }
-  | { k: 'thinking' }
-  | { k: 'choose'; cands: Candidate[]; source: string; input: DescribeInput }
-  | { k: 'ladder'; ladder: LadderData; source: string; category?: string }
-  | { k: 'saved'; word: string; found: boolean }
-  | { k: 'error' };
+  | { k: 'kind'; room: string }
+  | { k: 'pick'; room: string; kind: string }
+  | { k: 'ladder'; ladder: LadderData; room: string; kind: string }
+  | { k: 'saved'; word: string; found: boolean };
 
-/** Text-only, works offline on-device: tap tiles, get candidate words, then the cue ladder. */
-export function Describe({ onBack }: { onBack: () => void }) {
+/**
+ * Where is it, what kind of thing, then pick its picture. Pictures only, never the
+ * words: the person knows the thing, it is the name that won't come. Every picture is
+ * a library word with hand-written hints, so this needs no AI and works offline.
+ */
+export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: () => void }) {
   const { profile } = useProfile();
   const [phase, setPhase] = useState<Phase>({ k: 'room' });
 
-  const suggest = async (input: DescribeInput) => {
-    setPhase({ k: 'thinking' });
-    try {
-      const { data, source } = await describeCandidates(input);
-      setPhase({ k: 'choose', cands: data.candidates, source, input });
-    } catch {
-      setPhase({ k: 'error' });
-    }
-  };
-
-  const pick = async (word: string, category?: string) => {
-    setPhase({ k: 'thinking' });
-    const { data, source } = await buildLadder(word);
-    setPhase({ k: 'ladder', ladder: data, source, category });
-  };
+  const pick = (word: string, room: string, kind: string) =>
+    setPhase({ k: 'ladder', ladder: libraryLadder(word) ?? templateLadder(word), room, kind });
 
   const done = (level: number, found: boolean) => {
     if (phase.k !== 'ladder' || !profile) return;
     void logMoment(profile.circleId, {
       word: phase.ladder.word,
-      category: phase.category,
+      category: phase.kind,
       cueLevelReached: level,
       found,
       source: 'describe',
-      inferenceSource: phase.source,
+      inferenceSource: 'template',
       platform: 'web',
     });
     setPhase({ k: 'saved', word: phase.ladder.word, found });
   };
 
+  const back = () => {
+    if (phase.k === 'kind') setPhase({ k: 'room' });
+    else if (phase.k === 'pick') setPhase({ k: 'kind', room: phase.room });
+    else if (phase.k === 'ladder') setPhase({ k: 'pick', room: phase.room, kind: phase.kind });
+    else onBack();
+  };
+
   return (
     <section className="screen">
       <header className="bar">
-        <button className="quiet" onClick={onBack}>⬅️ Home</button>
-        {(phase.k === 'ladder' || phase.k === 'choose') && <SourceBadge source={phase.source} />}
+        <button className="quiet" onClick={back}>⬅️ Back</button>
+        {phase.k === 'ladder' && <SourceBadge source="template" />}
       </header>
 
       {phase.k === 'room' && (
         <>
           <p className="cue">Where is it?</p>
           <div className="tiles">
-            {ROOMS.map(([r, icon]) => (
-              <button key={r} className="tile" onClick={() => setPhase({ k: 'kind', input: { room: r } })}>
+            {ROOMS.map(([r, icon, label]) => (
+              <button key={r} className="tile" onClick={() => setPhase({ k: 'kind', room: r })}>
                 <TilePic label={r} emoji={icon} />
-                {r}
+                {label}
               </button>
             ))}
           </div>
@@ -94,40 +90,45 @@ export function Describe({ onBack }: { onBack: () => void }) {
         <>
           <p className="cue">What kind of thing?</p>
           <div className="tiles">
-            {KINDS.map(([kind, icon]) => (
-              <button key={kind} className="tile" onClick={() => suggest({ ...phase.input, kind })}>
+            {KINDS.map(([kind, icon, label]) => (
+              <button key={kind} className="tile" onClick={() => setPhase({ k: 'pick', room: phase.room, kind })}>
                 <TilePic label={kind} emoji={icon} />
-                {kind}
+                {label}
               </button>
             ))}
           </div>
         </>
       )}
 
-      {phase.k === 'thinking' && <p className="cue cue-prompt thinking">Thinking…</p>}
-
-      {phase.k === 'choose' && (
+      {phase.k === 'pick' && (
         <>
-          <p className="cue">Is it one of these?</p>
-          <div className="actions">
-            {phase.cands.map((c) => (
-              <button key={c.word} className="choice" onClick={() => pick(c.word, phase.input.kind)}>
-                <WordPic word={c.word} fallback={KIND_ICON[phase.input.kind ?? ''] ?? '🔹'} />
-                {c.word}
+          <p className="cue">Which one is it?</p>
+          <p className="muted">Tap its picture. The hints come next.</p>
+          <div className="pic-grid">
+            {wordsFor(phase.room, phase.kind).map((w, i) => (
+              <button key={w} aria-label={`Picture ${i + 1}`} onClick={() => pick(w, phase.room, phase.kind)}>
+                <img src={libraryImage(w)} alt="" />
               </button>
             ))}
-            <button className="quiet" onClick={() => setPhase({ k: 'room' })}>↩️ None of these</button>
+          </div>
+          <div className="actions">
+            {onCamera && <button onClick={onCamera}>📷 Take a photo instead</button>}
+            <button className="quiet" onClick={() => setPhase({ k: 'room' })}>↩️ Start again</button>
           </div>
         </>
       )}
 
       {phase.k === 'ladder' && (
-        <Ladder
-          key={phase.ladder.word}
-          ladder={phase.ladder}
-          cueOrder={profile?.prefs.cueOrder ?? ['use', 'category', 'firstSound']}
-          onDone={done}
-        />
+        <>
+          <img className="chosen-pic" src={libraryImage(phase.ladder.word)} alt="" />
+          <Ladder
+            key={phase.ladder.word}
+            ladder={phase.ladder}
+            cueOrder={profile?.prefs.cueOrder ?? ['use', 'category', 'firstSound']}
+            onDone={done}
+            onNotIt={() => setPhase({ k: 'pick', room: phase.room, kind: phase.kind })}
+          />
+        </>
       )}
 
       {phase.k === 'saved' && (
@@ -137,15 +138,6 @@ export function Describe({ onBack }: { onBack: () => void }) {
           <div className="actions">
             <button className="primary" onClick={() => setPhase({ k: 'room' })}>🧩 Another word</button>
             <button onClick={onBack}>🏠 Home</button>
-          </div>
-        </>
-      )}
-
-      {phase.k === 'error' && (
-        <>
-          <p className="cue">That didn’t work this time.</p>
-          <div className="actions">
-            <button className="primary" onClick={() => setPhase({ k: 'room' })}>↩️ Try again</button>
           </div>
         </>
       )}

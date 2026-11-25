@@ -1,13 +1,24 @@
 package app.wordladder.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -22,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.wordladder.ai.Hybrid
@@ -30,9 +42,9 @@ import app.wordladder.data.Role as DataRole
 import kotlinx.coroutines.launch
 
 private val ORDERS = listOf(
-    listOf(CueKind.USE, CueKind.CATEGORY, CueKind.FIRST_SOUND) to "Use → category → first sound",
-    listOf(CueKind.FIRST_SOUND, CueKind.USE, CueKind.CATEGORY) to "First sound → use → category",
-    listOf(CueKind.CATEGORY, CueKind.USE, CueKind.FIRST_SOUND) to "Category → use → first sound",
+    listOf(CueKind.USE, CueKind.CATEGORY, CueKind.FIRST_SOUND) to "What it’s for → kind → first sound",
+    listOf(CueKind.FIRST_SOUND, CueKind.USE, CueKind.CATEGORY) to "First sound → what it’s for → kind",
+    listOf(CueKind.CATEGORY, CueKind.USE, CueKind.FIRST_SOUND) to "Kind → what it’s for → first sound",
 )
 
 @Composable
@@ -44,55 +56,80 @@ fun SettingsScreen() {
     var model by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<Hybrid.DeviceState?>(null) }
     var confirm by remember { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
     LaunchedEffect(Unit) { state = Hybrid.deviceState() }
 
-    ScreenFrame(onBack = { app.screen = Screen.HOME }) {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
-        Toggle("Read hints aloud", p.speakHints) { app.setPrefs(p.copy(speakHints = it)) }
-        Toggle("Allow photos to go to the cloud when this phone can’t read them", p.cloudPhotoOptIn) {
-            app.setPrefs(p.copy(cloudPhotoOptIn = it))
-        }
-        Toggle("Show where the AI ran (on device / cloud)", p.showSourceBadge) { app.setPrefs(p.copy(showSourceBadge = it)) }
-        Toggle("Left-hand layout", p.leftHanded) { app.setPrefs(p.copy(leftHanded = it)) }
-
-        Text("Hint order", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-        ORDERS.forEach { (order, label) ->
-            Row(
-                Modifier.fillMaxWidth().selectable(p.cueOrder == order, role = Role.RadioButton) { app.setPrefs(p.copy(cueOrder = order)) }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(p.cueOrder == order, onClick = null)
-                Spacer(Modifier.width(12.dp))
-                Text(label, style = MaterialTheme.typography.bodyLarge)
+    ScreenFrame(onBack = { app.screen = Screen.HOME }, title = "Settings") {
+        Eyebrow("Hints")
+        Card(Modifier.fillMaxWidth(), padding = 0.dp) {
+            Toggle(Icons.AutoMirrored.Rounded.VolumeUp, "Read hints aloud", null, p.speakHints) { app.setPrefs(p.copy(speakHints = it)) }
+            HorizontalDivider(color = cs.outlineVariant)
+            Column(Modifier.padding(16.dp)) {
+                Text("Hint order", style = MaterialTheme.typography.titleMedium)
+                ORDERS.forEach { (order, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                            .selectable(p.cueOrder == order, role = Role.RadioButton) { app.setPrefs(p.copy(cueOrder = order)) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(p.cueOrder == order, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
 
-        Text("On-device AI", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-        Muted(
-            when (state) {
-                null -> "Checking this phone…"
-                Hybrid.DeviceState.AVAILABLE -> "📱 Ready. Hints and photos are handled on this phone, even offline."
-                Hybrid.DeviceState.DOWNLOADING -> "Downloading the on-device model…"
-                Hybrid.DeviceState.DOWNLOADABLE -> "This phone can run AI on the device. Download the model once to use it offline."
-                Hybrid.DeviceState.UNAVAILABLE -> "This phone can’t run the on-device model. The cloud is used where you allow it."
-            },
-        )
-        if (state == Hybrid.DeviceState.DOWNLOADABLE) {
-            BigButton("Prepare on-device model", {
-                scope.launch {
-                    model = "Getting the on-device model ready…"
-                    val ok = runCatching { Hybrid.prepareOnDevice { model = it } }.getOrDefault(false)
-                    model = if (ok) "📱 On-device model ready. Works offline." else "The download didn’t finish. Please try again on Wi-Fi."
-                    state = Hybrid.deviceState()
-                }
-            }, emoji = "📥")
+        Eyebrow("Privacy", Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth(), padding = 0.dp) {
+            Toggle(Icons.Rounded.Cloud, "Let the cloud help with photos", "Only when this phone can’t name the thing",
+                p.cloudPhotoOptIn) { app.setPrefs(p.copy(cloudPhotoOptIn = it)) }
+            HorizontalDivider(color = cs.outlineVariant)
+            Toggle(Icons.Rounded.Insights, "Show where the AI ran", "On device or cloud", p.showSourceBadge) {
+                app.setPrefs(p.copy(showSourceBadge = it))
+            }
         }
-        model?.let { Muted(it) }
 
-        Spacer(Modifier.padding(top = 8.dp))
+        Eyebrow("Layout", Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth(), padding = 0.dp) {
+            Toggle(Icons.Rounded.PanTool, "Left-hand layout", "Main buttons on the left, for your thumb", p.leftHanded) { app.setPrefs(p.copy(leftHanded = it)) }
+        }
+
+        Eyebrow("On-device AI", Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth(), padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.Rounded.PhoneAndroid,
+                    if (state == Hybrid.DeviceState.AVAILABLE) cs.primaryContainer else cs.surfaceVariant,
+                    if (state == Hybrid.DeviceState.AVAILABLE) cs.primary else cs.onSurfaceVariant, 44.dp)
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    when (state) {
+                        null -> "Checking this phone…"
+                        Hybrid.DeviceState.AVAILABLE -> "Ready. Hints and photos stay on this phone, even offline."
+                        Hybrid.DeviceState.DOWNLOADING -> "Downloading the on-device model…"
+                        Hybrid.DeviceState.DOWNLOADABLE -> "This phone can run AI itself. Download the model once to use it offline."
+                        Hybrid.DeviceState.UNAVAILABLE -> "This phone can’t run the on-device model. The cloud is used where you allow it."
+                    },
+                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
+                )
+            }
+            if (state == Hybrid.DeviceState.DOWNLOADABLE) {
+                Spacer(Modifier.padding(top = 12.dp))
+                BigButton("Download the model", {
+                    scope.launch {
+                        model = "Getting the on-device model ready…"
+                        val ok = runCatching { Hybrid.prepareOnDevice { model = it } }.getOrDefault(false)
+                        model = if (ok) "On-device model ready. Works offline." else "The download didn’t finish. Please try again on Wi-Fi."
+                        state = Hybrid.deviceState()
+                    }
+                }, icon = Icons.Rounded.Download)
+            }
+            model?.let { Muted(it, Modifier.padding(top = 8.dp)) }
+        }
+
+        Spacer(Modifier.padding(top = 4.dp))
         BigButton(if (profile.role == DataRole.DEMO) "Leave the demo" else "Start over", { confirm = true },
-            Kind.QUIET, emoji = "↺")
+            Kind.QUIET, icon = Icons.Rounded.RestartAlt)
     }
 
     if (confirm) {
@@ -112,13 +149,21 @@ fun SettingsScreen() {
 }
 
 @Composable
-private fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
+private fun Toggle(icon: ImageVector, label: String, note: String?, on: Boolean, set: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = set).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).toggleable(on, role = Role.Switch, onValueChange = set).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        IconTile(icon, cs.primaryContainer, cs.primary, 44.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleSmall)
+            if (note != null) Muted(note)
+        }
         Spacer(Modifier.width(12.dp))
-        Switch(on, onCheckedChange = null)
+        Switch(on, onCheckedChange = null, colors = androidx.compose.material3.SwitchDefaults.colors(
+            uncheckedTrackColor = cs.surfaceContainerHigh, uncheckedThumbColor = cs.onSurfaceVariant, uncheckedBorderColor = cs.onSurfaceVariant,
+        ))
     }
 }

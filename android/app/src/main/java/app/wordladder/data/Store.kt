@@ -109,12 +109,12 @@ object Store {
     }
 
     /** First launch on the survivor's phone: create a private circle. */
-    suspend fun createCircle(uid: String, displayName: String, role: Role = Role.SURVIVOR): Profile {
+    suspend fun createCircle(uid: String, displayName: String, role: Role = Role.SURVIVOR, prefs: Prefs = Prefs()): Profile {
         val circleRef = db.collection("circles").document()
         val inviteCode = code6()
         // Circle doc must exist before the rules can check createdBy for the other writes.
         circleRef.set(mapOf("createdBy" to uid, "inviteCode" to inviteCode, "createdAt" to FieldValue.serverTimestamp())).await()
-        val profile = Profile(uid, role, displayName, circleRef.id, Prefs())
+        val profile = Profile(uid, role, displayName, circleRef.id, prefs)
         db.batch().apply {
             set(db.collection("invites").document(inviteCode), mapOf("circleId" to circleRef.id))
             set(circleRef.collection("members").document(uid), mapOf("role" to "survivor", "displayName" to displayName))

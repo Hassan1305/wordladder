@@ -1,3 +1,4 @@
+import { libraryLadder } from '../library/words';
 // Hybrid (on-device + cloud) inference through Firebase AI Logic.
 // On-device = Gemini Nano in Chrome (Prompt API). Cloud = Gemini via Firebase AI Logic.
 import {
@@ -108,6 +109,9 @@ export async function buildLadder(
   word: string,
   mode: Mode = InferenceMode.PREFER_ON_DEVICE,
 ): Promise<Sourced<LadderData>> {
+  // Everyday words have hand-written hints in the app: no model, no quota, works offline.
+  const built = libraryLadder(word);
+  if (built) return { data: built, source: 'template' };
   try {
     const model = hybridModel(mode, ladderSchema, false);
     for (let attempt = 0; attempt < 2; attempt++) {

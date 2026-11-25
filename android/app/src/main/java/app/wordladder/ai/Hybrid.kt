@@ -1,5 +1,6 @@
 package app.wordladder.ai
 
+import app.wordladder.library.Library
 import android.graphics.Bitmap
 import android.util.Log
 import app.wordladder.Fb
@@ -154,6 +155,8 @@ Answer with JSON only. Example for "kettle":
 
     /** Text only, so it runs on-device whenever the model is there; falls back to a template. */
     suspend fun buildLadder(word: String, mode: InferenceMode = textMode()): Sourced<LadderData> {
+        // Everyday words have hand-written hints in the app: no model, no quota, works offline.
+        Library.ladder(word)?.let { return Sourced(it, Source.TEMPLATE) }
         try {
             val m = model(mode)
             repeat(2) {

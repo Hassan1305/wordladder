@@ -64,7 +64,7 @@ export default function App() {
     );
   else if (!profile && uid) body = <Onboard uid={uid} onReady={setProfile} />;
   else if (screen === 'stuck') body = <Stuck onBack={home} onDescribe={() => setScreen('describe')} />;
-  else if (screen === 'describe') body = <Describe onBack={home} />;
+  else if (screen === 'describe') body = <Describe onBack={home} onCamera={() => setScreen('stuck')} />;
   else if (screen === 'practice') body = <Practice onBack={home} />;
   else if (screen === 'wall') body = <Wall onBack={home} />;
   else body = <Home go={setScreen} />;

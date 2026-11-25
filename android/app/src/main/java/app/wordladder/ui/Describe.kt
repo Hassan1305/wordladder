@@ -1,7 +1,7 @@
-@file:OptIn(com.google.firebase.ai.type.PublicPreviewAPI::class)
-
 package app.wordladder.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,8 +9,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,14 +25,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Box
-import app.wordladder.ai.Hybrid
-import app.wordladder.data.Candidate
+import app.wordladder.ai.Validate
 import app.wordladder.data.LadderData
 import app.wordladder.data.Moment
 import app.wordladder.data.MomentSource
@@ -36,21 +40,25 @@ import app.wordladder.data.Store
 import app.wordladder.library.Library
 import kotlinx.coroutines.launch
 
-private val ROOMS = listOf("kitchen" to "🍳", "bathroom" to "🛁", "bedroom" to "🛏️", "living room" to "🛋️", "outside" to "🌳")
-private val KINDS = listOf("food" to "🍎", "tool" to "🔧", "clothing" to "👕", "person" to "🧑", "place" to "📍")
-private val KIND_ICON = KINDS.toMap()
+private val ROOMS = listOf("kitchen", "bathroom", "bedroom", "living room", "outside")
+private val KINDS = listOf("food", "tool", "clothing", "thing", "person", "place")
+private val KIND_LABEL = mapOf("food" to "Food or drink", "clothing" to "Clothes", "thing" to "Other thing")
+/** Tile pictures; "thing" has no tile of its own, so it borrows a library picture. */
+private fun tile(key: String) = if (key == "thing") "library/lamp.jpg" else Library.tilePath(key)
 
 private sealed interface DescPhase {
     data object Room : DescPhase
     data class Kind(val room: String) : DescPhase
-    data object Thinking : DescPhase
-    data class Choose(val cands: List<Candidate>, val source: Source, val kind: String) : DescPhase
-    data class Ladder(val ladder: LadderData, val source: Source, val kind: String) : DescPhase
+    data class Pick(val room: String, val kind: String) : DescPhase
+    data class Ladder(val ladder: LadderData, val room: String, val kind: String) : DescPhase
     data class Saved(val word: String, val found: Boolean) : DescPhase
-    data object Error : DescPhase
 }
 
-/** Text only, so it works offline on the phone: tap tiles, get candidate words, then the hints. */
+/**
+ * Where is it, what kind of thing, then pick its picture. Pictures only, never the
+ * words: the person knows the thing, it is the name that won't come. Every picture is
+ * a library word with hand-written hints, so this needs no AI and works offline.
+ */
 @Composable
 fun DescribeScreen() {
     val app = LocalApp.current
@@ -58,50 +66,49 @@ fun DescribeScreen() {
     val scope = rememberCoroutineScope()
     var phase by remember { mutableStateOf<DescPhase>(DescPhase.Room) }
 
-    fun suggest(room: String, kind: String) = scope.launch {
-        phase = DescPhase.Thinking
-        phase = try {
-            val (d, s) = Hybrid.describeCandidates(room, kind)
-            DescPhase.Choose(d.candidates, s, kind)
-        } catch (e: Exception) { android.util.Log.w("Describe", "suggest", e); DescPhase.Error }
-    }
-
-    fun pick(word: String, kind: String) = scope.launch {
-        phase = DescPhase.Thinking
-        val (l, s) = Hybrid.buildLadder(word)
-        phase = DescPhase.Ladder(l, s, kind)
+    fun pick(word: String, room: String, kind: String) {
+        phase = DescPhase.Ladder(Library.ladder(word) ?: Validate.templateLadder(word), room, kind)
     }
 
     val p = phase
     val ladderState = (p as? DescPhase.Ladder)?.let { rememberLadder(it.ladder, profile.prefs.cueOrder) }
+    val progress = when (p) {
+        DescPhase.Room -> 0.25f
+        is DescPhase.Kind -> 0.5f
+        is DescPhase.Pick -> 0.75f
+        else -> null
+    }
 
     ScreenFrame(
-        onBack = { app.screen = Screen.HOME },
-        trailing = {
+        onBack = {
             when (p) {
-                is DescPhase.Ladder -> SourceBadge(p.source, profile.prefs.showSourceBadge)
-                is DescPhase.Choose -> SourceBadge(p.source, profile.prefs.showSourceBadge)
-                else -> {}
+                is DescPhase.Kind -> phase = DescPhase.Room
+                is DescPhase.Pick -> phase = DescPhase.Kind(p.room)
+                is DescPhase.Ladder -> phase = DescPhase.Pick(p.room, p.kind)
+                else -> app.screen = Screen.HOME
             }
         },
+        progress = progress,
+        trailing = { if (p is DescPhase.Ladder) SourceBadge(Source.TEMPLATE, profile.prefs.showSourceBadge) },
         actions = {
             when (p) {
-                is DescPhase.Kind -> BigButton("Back", { phase = DescPhase.Room }, Kind.QUIET, emoji = "⬅️")
-                is DescPhase.Choose -> BigButton("None of these", { phase = DescPhase.Room }, Kind.QUIET, emoji = "↩️")
+                is DescPhase.Pick -> {
+                    BigButton("Take a photo instead", { app.screen = Screen.STUCK }, icon = Icons.Rounded.PhotoCamera)
+                    BigButton("Start again", { phase = DescPhase.Room }, Kind.QUIET, icon = Icons.AutoMirrored.Rounded.Undo)
+                }
                 is DescPhase.Ladder -> LadderActions(ladderState!!, onDone = { level, found ->
                     scope.launch {
                         Store.logMoment(profile.circleId, Moment(
                             word = p.ladder.word, category = p.kind, cueLevelReached = level, found = found,
-                            source = MomentSource.DESCRIBE, inferenceSource = p.source.key,
+                            source = MomentSource.DESCRIBE, inferenceSource = Source.TEMPLATE.key,
                         ))
                     }
                     phase = DescPhase.Saved(p.ladder.word, found)
-                })
+                }, onNotIt = { phase = DescPhase.Pick(p.room, p.kind) })
                 is DescPhase.Saved -> {
-                    BigButton("Another word", { phase = DescPhase.Room }, Kind.PRIMARY, emoji = "🧩")
-                    BigButton("Home", { app.screen = Screen.HOME }, emoji = "🏠")
+                    BigButton("Another word", { phase = DescPhase.Room }, Kind.PRIMARY, icon = Icons.Rounded.Extension)
+                    BigButton("Home", { app.screen = Screen.HOME }, Kind.QUIET, icon = Icons.Rounded.Home)
                 }
-                DescPhase.Error -> BigButton("Try again", { phase = DescPhase.Room }, Kind.PRIMARY, emoji = "↩️")
                 else -> {}
             }
         },
@@ -113,46 +120,60 @@ fun DescribeScreen() {
             }
             is DescPhase.Kind -> {
                 Prompt("What kind of thing?")
-                Tiles(KINDS) { suggest(p.room, it) }
+                Tiles(KINDS) { phase = DescPhase.Pick(p.room, it) }
             }
-            DescPhase.Thinking -> Thinking()
-            is DescPhase.Choose -> {
-                Prompt("Is it one of these?")
-                p.cands.forEach { c ->
-                    Card(Modifier.fillMaxWidth(), onClick = { pick(c.word, p.kind) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            WordPic(c.word, fallbackEmoji = KIND_ICON[p.kind] ?: "🔹")
-                            Spacer(Modifier.width(16.dp))
-                            Text(c.word.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge)
-                        }
-                    }
-                }
+            is DescPhase.Pick -> {
+                Prompt("Which one is it?")
+                Muted("Tap its picture. The hints come next.")
+                Pictures(remember(p) { Library.wordsFor(p.room, p.kind) }) { pick(it, p.room, p.kind) }
             }
-            is DescPhase.Ladder -> LadderView(ladderState!!, profile.prefs.speakHints)
+            is DescPhase.Ladder -> {
+                // Keep the chosen picture in view while they think.
+                if (!ladderState!!.revealed) Centered { AssetImage(Library.imagePath(p.ladder.word), Modifier.size(170.dp).clip(RoundedCornerShape(28.dp)), 510) }
+                LadderView(ladderState!!, profile.prefs.speakHints)
+            }
             is DescPhase.Saved -> Saved(p.word, p.found)
-            DescPhase.Error -> Prompt("That didn’t work this time.")
         }
     }
 }
 
+/** Three-column grid of pictures with no labels, so the word stays hidden. */
 @Composable
-private fun Tiles(items: List<Pair<String, String>>, onPick: (String) -> Unit) {
+private fun Pictures(words: List<String>, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        words.chunked(3).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEachIndexed { c, w ->
+                    Surface(
+                        onClick = { onPick(w) }, shape = RoundedCornerShape(20.dp), color = Color.White,
+                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.weight(1f).aspectRatio(1f).semantics { contentDescription = "Picture ${r * 3 + c + 1}" },
+                    ) {
+                        AssetImage(Library.imagePath(w), Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)), 360)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Two-column picture tiles with labels (rooms and kinds). */
+@Composable
+private fun Tiles(items: List<String>, onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { (label, emoji) ->
+                row.forEach { key ->
                     Surface(
-                        onClick = { onPick(label) }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface,
+                        onClick = { onPick(key) }, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.weight(1f),
                     ) {
-                        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            AssetImage(Library.tilePath(label), Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)), 480) {
-                                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                                    Text(emoji, style = MaterialTheme.typography.displayMedium)
-                                }
-                            }
-                            Text(label.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                        Column(Modifier.padding(8.dp)) {
+                            AssetImage(tile(key), Modifier.fillMaxWidth().aspectRatio(1.15f).clip(RoundedCornerShape(18.dp))
+                                .background(Color.White), 480)
+                            Text((KIND_LABEL[key] ?: key).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 6.dp))
                         }
                     }
                 }

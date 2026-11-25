@@ -8,9 +8,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,8 +70,17 @@ private fun Splash() {
 private fun Failed() {
     val app = LocalApp.current
     val online = LocalContext.current.isOnline()
-    ScreenFrame(actions = { BigButton("Try again", { app.start() }, Kind.PRIMARY, emoji = "↻") }) {
-        Prompt("That didn’t load this time.")
-        Muted(if (online) "Please try again in a moment." else "You seem to be offline. Connect once to set up WordLadder.")
+    ScreenFrame(actions = { BigButton("Try again", { app.start() }, Kind.PRIMARY, icon = androidx.compose.material.icons.Icons.Rounded.Refresh) }) {
+        androidx.compose.foundation.layout.Spacer(Modifier.size(48.dp))
+        Centered {
+            IconTile(
+                if (online) androidx.compose.material.icons.Icons.Rounded.CloudOff else androidx.compose.material.icons.Icons.Rounded.WifiOff,
+                MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, 112.dp,
+            )
+        }
+        androidx.compose.material3.Text("That didn’t load this time", style = MaterialTheme.typography.headlineMedium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Muted(if (online) "Please try again in a moment." else "You seem to be offline. Connect once to set up WordLadder.",
+            center = true, modifier = Modifier.fillMaxWidth())
     }
 }

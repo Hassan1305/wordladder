@@ -2,6 +2,21 @@
 
 package app.wordladder.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -100,18 +115,20 @@ fun PracticeScreen() {
     val list = cards
     val card = list?.getOrNull(i)
     val canBuild = todayWords.isNotEmpty() && deckDate != Store.todayKey()
-    val buildLabel = "Make today’s practice (${todayWords.size} word${if (todayWords.size == 1) "" else "s"})"
+    val buildLabel = "Make practice cards"
     val ladderState = if (card != null && !finished) rememberLadder(card.ladder, profile.prefs.cueOrder) else null
 
     ScreenFrame(
         onBack = { Speech.stop(); app.screen = Screen.HOME },
-        trailing = { SourceBadge(Source.IN_CLOUD, profile.prefs.showSourceBadge && card != null) },
+        progress = if (list != null && card != null && !finished && busy == null) (i + 1f) / list.size else null,
+        title = if (card == null || finished) "Practice" else null,
+        trailing = { SourceBadge(Source.IN_CLOUD, profile.prefs.showSourceBadge && card != null && !finished) },
         actions = {
             if (busy == null) when {
                 card != null && finished -> {
-                    if (canBuild) BigButton(buildLabel, { build() }, Kind.PRIMARY, emoji = "✨")
-                    BigButton("Go again", { restart() }, if (canBuild) Kind.NORMAL else Kind.PRIMARY, emoji = "🔁")
-                    BigButton("Home", { app.screen = Screen.HOME }, Kind.QUIET, emoji = "🏠")
+                    if (canBuild) BigButton(buildLabel, { build() }, Kind.PRIMARY, icon = Icons.Rounded.AutoAwesome)
+                    BigButton("Go again", { restart() }, if (canBuild) Kind.NORMAL else Kind.PRIMARY, icon = Icons.Rounded.Replay)
+                    BigButton("Home", { app.screen = Screen.HOME }, Kind.QUIET, icon = Icons.Rounded.Home)
                 }
                 ladderState != null -> LadderActions(ladderState, onDone = { level, ok ->
                     scope.launch {
@@ -123,37 +140,73 @@ fun PracticeScreen() {
                     if (ok) found++
                     if (i + 1 >= list!!.size) finished = true else i++
                 })
-                canBuild -> BigButton(buildLabel, { build() }, Kind.PRIMARY, emoji = "✨",
-                    note = "Hints are written in the cloud from the words, never from your photos.")
+                canBuild -> BigButton(buildLabel, { build() }, Kind.PRIMARY, icon = Icons.Rounded.AutoAwesome,
+                    note = "Hints are written from the words, never your photos")
             }
         },
     ) {
         val b = busy
+        val cs = MaterialTheme.colorScheme
         when {
             b != null -> Thinking(b)
             list == null -> Thinking("Loading practice…")
             card != null && finished -> {
-                Text("🎉", style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp))
-                Prompt("That’s the deck. You found $found of ${list.size}.")
+                Celebrate(Icons.Rounded.EmojiEvents, cs.secondary)
+                Text("That’s the deck", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
+                Text("You found $found of ${list.size} words.", style = MaterialTheme.typography.titleLarge,
+                    color = cs.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Card(Modifier.fillMaxWidth(), padding = 14.dp) {
+                    list.forEach { c ->
+                        Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            WordPic(c.word, 44)
+                            Spacer(Modifier.width(14.dp))
+                            Text(c.word.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
             }
             card != null && ladderState != null -> {
-                Muted(
-                    (if (deckDate != null && deckDate != Store.todayKey()) "Practice from ${niceDate(deckDate!!)} · " else "") +
-                        "Card ${i + 1} of ${list.size}",
+                Eyebrow(
+                    "Card ${i + 1} of ${list.size}" +
+                        (if (deckDate != null && deckDate != Store.todayKey()) " · from ${niceDate(deckDate!!)}" else ""),
                 )
-                val img by produceState<String?>(null, card) { value = resolve(profile.circleId, card.imageUrl) }
-                if (card.imageUrl != null) {
-                    AssetImage(img, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)), crop = false)
+                // Library picture, else the person's own photo of it (kept on this phone).
+                val own = remember(card) { if (card.imageUrl == null) Library.ownPhotoPath(card.word) else null }
+                val img by produceState(own, card) { if (card.imageUrl != null) value = resolve(profile.circleId, card.imageUrl) }
+                val hasPic = card.imageUrl != null || own != null
+                // No picture to look at: start with the first hint so there is always something to go on.
+                LaunchedEffect(card) { if (!hasPic && ladderState.step == 0 && ladderState.canHint) ladderState.step = 1 }
+                if (hasPic) {
+                    Box {
+                        AssetImage(img, Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(28.dp))
+                            .background(Color.White))
+                        if (card.audioUrl != null) {
+                            RoundIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Listen", {
+                                scope.launch { resolve(profile.circleId, card.audioUrl)?.let { Speech.play(it) } }
+                            }, Modifier.align(Alignment.BottomEnd).padding(14.dp), size = 60.dp,
+                                container = cs.primary, content = cs.onPrimary)
+                        }
+                    }
                 }
-                if (card.audioUrl != null) {
-                    BigButton("Listen", {
-                        scope.launch { resolve(profile.circleId, card.audioUrl)?.let { Speech.play(it) } }
-                    }, Kind.QUIET, emoji = "🔊")
-                }
+                Prompt(if (hasPic) "What is this?" else "What’s the word?")
                 LadderView(ladderState, profile.prefs.speakHints)
             }
-            !canBuild && error == null -> Prompt("Words you get stuck on today will become tonight’s practice.", muted = true)
+            !canBuild && error == null -> {
+                Spacer(Modifier.height(32.dp))
+                Centered { IconTile(Icons.Rounded.NightsStay, cs.secondaryContainer, cs.onSecondaryContainer, 112.dp) }
+                Text("Nothing to practise yet", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
+                Muted("Words you get stuck on today become tonight’s practice cards.", center = true, modifier = Modifier.fillMaxWidth())
+            }
+            canBuild -> {
+                Spacer(Modifier.height(32.dp))
+                Centered { IconTile(Icons.Rounded.AutoAwesome, cs.secondaryContainer, cs.onSecondaryContainer, 112.dp) }
+                Text("${todayWords.size} word${if (todayWords.size == 1) "" else "s"} from today", style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                // No list of the words here: seeing them first would spoil the practice.
+                Muted("The words you got stuck on today, each with its hints.", center = true, modifier = Modifier.fillMaxWidth())
+            }
         }
         error?.let { if (busy == null) Muted(it) }
     }

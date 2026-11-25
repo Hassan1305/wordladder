@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildLadder, identifyObject, InferenceMode, type Mode } from '../ai/hybrid';
-import type { Candidate, IdentifyResult, LadderData } from '../ai/schemas';
+import type { IdentifyResult, LadderData } from '../ai/schemas';
 import { Ladder } from '../components/Ladder';
 import { SourceBadge } from '../components/SourceBadge';
 import { logMoment } from '../data/store';
 import { rc } from '../firebase';
 import { useProfile } from '../profile';
 import { shrinkImage } from '../lib/image';
-import { WordPic } from '../components/Pic';
+import { libraryLadder } from '../library/words';
 
 type Phase =
   | { k: 'camera' }
   | { k: 'thinking' }
-  | { k: 'choose'; id: IdentifyResult; source: string }
   | { k: 'ladder'; ladder: LadderData; source: string; id: IdentifyResult; idx: number }
   | { k: 'askCloud'; reason: string; cloudTried?: boolean; hasPhoto?: boolean }
   | { k: 'saved'; word: string; found: boolean };
@@ -26,7 +25,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
   const video = useRef<HTMLVideoElement | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const photo = useRef<Blob | null>(null);
-  const misses = useRef(0);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ k: 'camera' });
   const [camOk, setCamOk] = useState<boolean | null>(() => ('mediaDevices' in navigator ? null : false));
 
@@ -65,14 +64,17 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
     if (!photo.current) return;
     setPhase({ k: 'thinking' });
     try {
-      const { data, source } = await identifyObject(photo.current, mode);
-      const [top, second] = data.candidates;
-      const threshold = rc.num('confidence_threshold');
-      if (top.confidence >= threshold && (!second || top.confidence - second.confidence > 0.2)) {
-        await startLadder(data, 0);
-      } else {
-        setPhase({ k: 'choose', id: data, source });
-      }
+      // Straight to hints for the best guess. Never list the words: that would give the answer away.
+      // "television" and "tv" are the same word: drop repeats so "That's not it" always moves on.
+      const { data: raw } = await identifyObject(photo.current, mode);
+      const seen = new Set<string>();
+      const candidates = raw.candidates.filter((c) => {
+        const key = libraryLadder(c.word)?.word ?? c.word.trim().toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      await startLadder({ ...raw, candidates }, 0);
     } catch (e) {
       console.warn(e);
       const reason =
@@ -85,6 +87,13 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
     }
   };
 
+  const showPhoto = () => {
+    setPhotoUrl((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return photo.current ? URL.createObjectURL(photo.current) : null;
+    });
+  };
+
   const capture = async () => {
     const v = video.current;
     if (!v || !v.videoWidth) return; // camera still starting
@@ -94,7 +103,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
     c.height = v.videoHeight * scale;
     c.getContext('2d')!.drawImage(v, 0, 0, c.width, c.height);
     photo.current = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.85));
-    misses.current = 0;
+    showPhoto();
     // Photo stays on device unless the user opted in to cloud fallback.
     void identify(profile?.prefs.cloudPhotoOptIn ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_ON_DEVICE);
   };
@@ -103,16 +112,16 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
     if (!f) return;
     // Phone photos are several MB; a smaller image is faster on-device and in the cloud.
     photo.current = await shrinkImage(f, 768, 0.85).catch(() => f);
-    misses.current = 0;
+    showPhoto();
     void identify(profile?.prefs.cloudPhotoOptIn ? InferenceMode.PREFER_ON_DEVICE : InferenceMode.ONLY_ON_DEVICE);
   };
 
   const notIt = () => {
     if (phase.k !== 'ladder') return;
-    misses.current += 1;
+    // Quietly try the next guess, still without showing any word.
     const next = phase.idx + 1;
-    if (misses.current >= 2 || next >= phase.id.candidates.length) {
-      setPhase({ k: 'askCloud', reason: "Let's try another way.", hasPhoto: true });
+    if (next >= phase.id.candidates.length) {
+      setPhase({ k: 'askCloud', reason: "Let's try another way.", cloudTried: true, hasPhoto: true });
     } else {
       void startLadder(phase.id, next);
     }
@@ -137,7 +146,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
     <section className="screen">
       <header className="bar">
         <button className="quiet" onClick={onBack}>⬅️ Home</button>
-        {(phase.k === 'ladder' || phase.k === 'choose') && <SourceBadge source={phase.source} />}
+        {phase.k === 'ladder' && <SourceBadge source={phase.source} />}
       </header>
 
       {phase.k === 'camera' && (
@@ -161,19 +170,8 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
 
       {phase.k === 'thinking' && <p className="cue cue-prompt thinking">Thinking…</p>}
 
-      {phase.k === 'choose' && (
-        <>
-          <p className="cue">Is it one of these?</p>
-          <div className="actions">
-            {phase.id.candidates.map((c: Candidate, i) => (
-              <button key={c.word} className="choice" onClick={() => startLadder(phase.id, i)}>
-                <WordPic word={c.word} />
-                {c.word}
-              </button>
-            ))}
-            <button className="quiet" onClick={onDescribe}>🧩 Describe it instead</button>
-          </div>
-        </>
+      {photoUrl && phase.k !== 'camera' && phase.k !== 'saved' && (
+        <img className="photo-thumb" src={photoUrl} alt="Your photo" />
       )}
 
       {phase.k === 'ladder' && (
