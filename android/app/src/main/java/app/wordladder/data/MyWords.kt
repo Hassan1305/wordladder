@@ -11,11 +11,16 @@ data class MyItem(
     val kind: String,
     val room: String,
     val hint: String,
+    /** Second hint, usually drafted by the AI from the photo and edited by the family. */
+    val hint2: String = "",
+    /** Who wrote the hints: "family", "on_device" or "in_cloud" (AI drafts the family checked). */
+    val hintSource: String = "family",
     /** Small JPEG as a data: URL. */
     val photo: String,
     val addedByName: String,
 ) {
     val ladder: LadderData get() = MyWords.ladder(this)
+    val source: Source get() = when (hintSource) { "on_device" -> Source.ON_DEVICE; "in_cloud" -> Source.IN_CLOUD; else -> Source.TEMPLATE }
 }
 
 object MyWords {
@@ -57,11 +62,16 @@ object MyWords {
         }
         return LadderData(
             word = n,
-            cues = Cues(use = use, category = CATEGORY[i.kind] ?: "It is an everyday thing.", firstSound = "It starts with '${firstSound(n)}'."),
+            cues = Cues(
+                use = use,
+                category = i.hint2.trim().ifBlank { CATEGORY[i.kind] ?: "It is an everyday thing." },
+                firstSound = "It starts with '${firstSound(n)}'.",
+            ),
             syllables = maxOf(1, Regex("[aeiouy]+").findAll(n.lowercase()).count()),
             sentence = when { person -> "Hello, $n."; place -> "$n is a place I know."; else -> "Where is my $n?" },
             sentenceAlt = when { person -> "I'd like to see $n."; place -> "I'd like to go to $n."; else -> "I need the $n." },
             useLabel = "Hint",
+            categoryLabel = if (i.hint2.isNotBlank()) "Another hint" else "",
         )
     }
 

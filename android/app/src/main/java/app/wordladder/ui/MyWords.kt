@@ -1,3 +1,5 @@
+@file:OptIn(com.google.firebase.ai.type.PublicPreviewAPI::class)
+
 package app.wordladder.ui
 
 import android.graphics.Bitmap
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -55,7 +58,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import app.wordladder.ai.Hybrid
 import app.wordladder.data.MyItem
+import app.wordladder.data.Source
+import com.google.firebase.ai.InferenceMode
 import app.wordladder.data.MyWords
 import app.wordladder.data.Store
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +150,11 @@ private fun AddItem(onDone: () -> Unit) {
     var kind by remember { mutableStateOf<String?>(null) }
     var room by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
+    var hint2 by remember { mutableStateOf("") }
+    var hintSource by remember { mutableStateOf("family") }
+    var suggesting by remember { mutableStateOf(false) }
+    var suggestError by remember { mutableStateOf<String?>(null) }
+    var suggested by remember { mutableStateOf<Source?>(null) }
 
     fun load(uri: Uri?) {
         if (uri == null) return
@@ -155,10 +166,61 @@ private fun AddItem(onDone: () -> Unit) {
         FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", f)
     }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) load(shotUri) }
+    var camDenied by remember { mutableStateOf(false) }
+    // The app declares CAMERA, so Android refuses the camera app until it is granted: ask first.
+    val askCam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        camDenied = !granted
+        if (granted) runCatching { take.launch(shotUri) }
+    }
+    fun openCamera() {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) runCatching { take.launch(shotUri) }.onFailure { camDenied = true }
+        else askCam.launch(android.Manifest.permission.CAMERA)
+    }
 
     androidx.activity.compose.BackHandler(onBack = onDone)
     val leaks = MyWords.hintLeaks(name, hint)
-    val ready = photo != null && name.isNotBlank() && kind != null && !leaks
+    val leaks2 = MyWords.hintLeaks(name, hint2)
+    val ready = photo != null && name.isNotBlank() && kind != null && !leaks && !leaks2 && !suggesting
+
+    // Hybrid AI: with a photo, on this phone when it can; the photo goes to the cloud only if
+    // they allowed that. Without the photo (things only), just the name and kind are sent.
+    val cloudOk = profile.prefs.cloudPhotoOptIn
+    val plan: Pair<InferenceMode, Boolean>? = when {
+        photo != null && Hybrid.onDeviceReady -> (if (cloudOk) InferenceMode.PREFER_ON_DEVICE else InferenceMode.ONLY_ON_DEVICE) to true
+        photo != null && cloudOk -> InferenceMode.ONLY_IN_CLOUD to true
+        kind != null && kind != "person" -> Hybrid.textMode() to false
+        else -> null
+    }
+    val planNote = when {
+        kind == null -> "Gemini drafts two hints from the photo and name. You check them before saving."
+        plan == null -> "For people, the AI needs to see the photo. Allow the cloud to help with photos in Settings, or write the hints yourself."
+        plan.second && plan.first == InferenceMode.ONLY_IN_CLOUD -> "Gemini looks at the photo in the cloud. It is sent to Google only for this."
+        plan.second -> "Gemini Nano looks at the photo on this phone. It stays here."
+        plan.first == InferenceMode.ONLY_IN_CLOUD -> "Gemini writes them from the name in the cloud. The photo is not sent."
+        else -> "Gemini Nano writes them on this phone."
+    }
+
+    fun suggest() {
+        val k = kind ?: return
+        val (mode, withPhoto) = plan ?: return
+        suggesting = true; suggestError = null
+        scope.launch {
+            try {
+                val small = if (withPhoto) photo?.shrink(512) else null
+                val (h, src) = Hybrid.suggestItemHints(name, k, if (MyWords.hasRoom(k)) room else "", small, mode)
+                hint = h.hint1.take(120); hint2 = h.hint2.take(120)
+                hintSource = src.key; suggested = src
+            } catch (e: Exception) {
+                android.util.Log.w("MyWords", "suggest", e)
+                suggestError = if (ctx.isOnline() || mode == InferenceMode.ONLY_ON_DEVICE) "The AI couldn’t write hints this time. Try again, or write them yourself."
+                else "You’re offline, so the AI can’t help right now. You can write the hints yourself."
+            } finally {
+                suggesting = false
+            }
+        }
+    }
 
     ScreenFrame(
         onBack = onDone, title = "Add a photo",
@@ -168,7 +230,7 @@ private fun AddItem(onDone: () -> Unit) {
                 val k = kind ?: return@BigButton
                 scope.launch {
                     val url = withContext(Dispatchers.Default) { bmp.toJpegDataUrl() }
-                    Store.addItem(profile.circleId, profile, name, k, if (MyWords.hasRoom(k)) room else "", hint, url)
+                    Store.addItem(profile.circleId, profile, name, k, if (MyWords.hasRoom(k)) room else "", hint, hint2, url, hintSource)
                     onDone()
                 }
             }, Kind.PRIMARY, icon = Icons.Rounded.Check, enabled = ready)
@@ -189,11 +251,13 @@ private fun AddItem(onDone: () -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigButton(if (b == null) "Camera" else "Retake", { take.launch(shotUri) },
+            BigButton(if (b == null) "Camera" else "Retake", ::openCamera,
                 icon = Icons.Rounded.PhotoCamera, modifier = Modifier.weight(1f))
             BigButton("Choose", { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 icon = Icons.Rounded.PhotoLibrary, modifier = Modifier.weight(1f))
         }
+
+        if (camDenied) Muted("The camera isn’t allowed. Choose a photo from the gallery instead.")
 
         // Name
         Eyebrow("Name", Modifier.padding(top = 8.dp))
@@ -214,20 +278,36 @@ private fun AddItem(onDone: () -> Unit) {
             Chips(MyWords.ROOMS, room.ifEmpty { null }, { it.replaceFirstChar { c -> c.uppercase() } }) { room = if (room == it) "" else it }
         }
 
-        // Hint
-        Eyebrow("First hint (optional)", Modifier.padding(top = 8.dp))
-        OutlinedTextField(
-            hint, { hint = it.take(120) }, Modifier.fillMaxWidth(),
-            placeholder = { Text(if (kind == "person") "For example: She is your wife." else "For example: You boil water in it.") },
-            isError = leaks,
-            supportingText = {
-                if (leaks) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Warning, null, Modifier.padding(end = 6.dp))
-                    Text("This gives the name away. Describe it without saying “${name.trim()}”.")
-                } else Text("Leave the name out. The app adds the first sound itself.")
-            },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        )
+        // Hints: the AI drafts, the family edits.
+        Eyebrow("Hints", Modifier.padding(top = 8.dp))
+        Card(Modifier.fillMaxWidth(), color = cs.secondaryContainer, padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.Rounded.AutoAwesome, cs.surface, cs.onSecondaryContainer, 44.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Let AI suggest hints", style = MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer)
+                    Text(planNote, style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (suggesting) Thinking("Writing hints…")
+            else BigButton(if (suggested == null) "Suggest hints" else "Suggest again", ::suggest, icon = Icons.Rounded.AutoAwesome,
+                enabled = plan != null && name.isNotBlank() && kind != null)
+            if (name.isBlank() || kind == null) Muted("Add the name and what it is first.", Modifier.padding(top = 6.dp))
+            suggestError?.let { Muted(it, Modifier.padding(top = 6.dp)) }
+            suggested?.let {
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SourceBadge(it, true)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Drafted by AI. Change anything that isn’t right.", style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSecondaryContainer, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        HintField("First hint", hint, leaks, name,
+            if (kind == "person") "For example: She is your wife." else "For example: You boil water in it.") { hint = it }
+        HintField("Second hint", hint2, leaks2, name,
+            if (kind == "person") "For example: She has curly grey hair." else "For example: It is silver with a black handle.") { hint2 = it }
 
         // Privacy
         Surface(shape = RoundedCornerShape(18.dp), color = cs.surfaceContainerHigh) {
@@ -256,4 +336,21 @@ private fun Chips(options: List<String>, selected: String?, label: (String) -> S
             )
         }
     }
+}
+
+@Composable
+private fun HintField(label: String, value: String, leaks: Boolean, name: String, example: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value, { onChange(it.take(120)) }, Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        placeholder = { Text(example) },
+        isError = leaks,
+        supportingText = {
+            if (leaks) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Warning, null, Modifier.padding(end = 6.dp))
+                Text("This gives the name away. Describe it without saying “${name.trim()}”.")
+            } else Text("Optional. Leave the name out; the app adds the first sound itself.")
+        },
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+    )
 }

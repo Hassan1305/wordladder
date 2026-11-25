@@ -130,7 +130,11 @@ fun PracticeScreen() {
         onBack = { Speech.stop(); app.screen = Screen.HOME },
         progress = if (list != null && card != null && !finished && busy == null) (i + 1f) / list.size else null,
         title = if (card == null || finished) "Practice" else null,
-        trailing = { SourceBadge(Source.IN_CLOUD, profile.prefs.showSourceBadge && card != null && !finished) },
+        // Library words and "My words" use built-in hints; anything else was written in the cloud.
+        trailing = {
+            val builtIn = card != null && (card.imageUrl?.startsWith("item:") == true || Library.ladder(card.word) != null)
+            SourceBadge(if (builtIn) Source.TEMPLATE else Source.IN_CLOUD, profile.prefs.showSourceBadge && card != null && !finished)
+        },
         actions = {
             if (busy == null) when {
                 card != null && finished -> {
@@ -150,7 +154,7 @@ fun PracticeScreen() {
                 })
                 canBuild -> {
                     BigButton(buildLabel, { build() }, Kind.PRIMARY, icon = Icons.Rounded.AutoAwesome,
-                        note = "Hints are written from the words, never your photos")
+                        note = "Made from the words. Camera photos are never sent.")
                     if (!list.isNullOrEmpty()) BigButton("Practise the last cards instead", { playOld = true; restart() },
                         Kind.QUIET, icon = Icons.Rounded.Replay)
                 }

@@ -157,7 +157,11 @@ fun LadderView(s: LadderState, speakHints: Boolean, pic: String? = null) {
                         IconTile(CUE_ICON[k]!!, if (latest) cs.surface else cs.primaryContainer, cs.primary, 48.dp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Eyebrow(if (k == CueKind.USE && s.ladder.useLabel.isNotBlank()) s.ladder.useLabel else CUE_LABEL[k] ?: "")
+                            Eyebrow(when {
+                                k == CueKind.USE && s.ladder.useLabel.isNotBlank() -> s.ladder.useLabel
+                                k == CueKind.CATEGORY && s.ladder.categoryLabel.isNotBlank() -> s.ladder.categoryLabel
+                                else -> CUE_LABEL[k] ?: ""
+                            })
                             Text(s.ladder.cues[k], style = MaterialTheme.typography.titleLarge)
                         }
                         Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = cs.primary)

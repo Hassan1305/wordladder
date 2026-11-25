@@ -53,7 +53,8 @@ private sealed interface DescPhase {
     data object Room : DescPhase
     data class Kind(val room: String) : DescPhase
     data class Pick(val room: String, val kind: String) : DescPhase
-    data class Ladder(val ladder: LadderData, val room: String, val kind: String, val pic: String?) : DescPhase
+    data class Ladder(val ladder: LadderData, val room: String, val kind: String, val pic: String?,
+                      val source: Source = Source.TEMPLATE) : DescPhase
     data class Saved(val word: String, val found: Boolean) : DescPhase
 }
 
@@ -79,7 +80,7 @@ fun DescribeScreen() {
         phase = DescPhase.Ladder(Library.ladder(word) ?: Validate.templateLadder(word), room, kind, Library.imagePath(word))
     }
     fun pickMine(item: MyItem, room: String, kind: String) {
-        phase = DescPhase.Ladder(item.ladder, room, kind, item.photo)
+        phase = DescPhase.Ladder(item.ladder, room, kind, item.photo, item.source)
     }
 
     val p = phase
@@ -101,7 +102,7 @@ fun DescribeScreen() {
             }
         },
         progress = progress,
-        trailing = { if (p is DescPhase.Ladder) SourceBadge(Source.TEMPLATE, profile.prefs.showSourceBadge) },
+        trailing = { if (p is DescPhase.Ladder) SourceBadge(p.source, profile.prefs.showSourceBadge) },
         actions = {
             when (p) {
                 is DescPhase.Pick -> {
@@ -112,7 +113,7 @@ fun DescribeScreen() {
                     scope.launch {
                         Store.logMoment(profile.circleId, Moment(
                             word = p.ladder.word, category = p.kind, cueLevelReached = level, found = found,
-                            source = MomentSource.DESCRIBE, inferenceSource = Source.TEMPLATE.key,
+                            source = MomentSource.DESCRIBE, inferenceSource = p.source.key,
                         ))
                     }
                     phase = DescPhase.Saved(p.ladder.word, found)

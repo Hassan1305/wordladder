@@ -79,6 +79,8 @@ data class LadderData(
     val sentenceAlt: String = "",
     /** Label for the first hint when it isn't "what it's for" (e.g. a family's own hint). */
     val useLabel: String = "",
+    /** Label for the second hint when it isn't "what kind of thing". */
+    val categoryLabel: String = "",
 ) {
     fun toMap() = mapOf(
         "word" to word,
@@ -87,6 +89,7 @@ data class LadderData(
         "sentence" to sentence,
         "sentenceAlt" to sentenceAlt,
         "useLabel" to useLabel,
+        "categoryLabel" to categoryLabel,
     )
 
     companion object {
@@ -99,6 +102,7 @@ data class LadderData(
                 sentence = m["sentence"] as? String ?: "",
                 sentenceAlt = m["sentenceAlt"] as? String ?: "",
                 useLabel = m["useLabel"] as? String ?: "",
+                categoryLabel = m["categoryLabel"] as? String ?: "",
             )
         }
     }

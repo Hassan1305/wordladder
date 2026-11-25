@@ -172,6 +172,53 @@ Answer with JSON only. Example for "kettle":
         return Sourced(Validate.templateLadder(word), Source.TEMPLATE)
     }
 
+    // ---- "My words": draft hints for the family to edit ---------------------------
+
+    @kotlinx.serialization.Serializable
+    data class ItemHints(val hint1: String = "", val hint2: String = "")
+
+    private fun itemHintsPrompt(name: String, kind: String, room: String, withPhoto: Boolean) = buildString {
+        append("You help a family write gentle word-finding hints for a person with aphasia.\n")
+        append("The word to find is \"$name\". It is a ${if (kind == "person") "person they know" else kind}")
+        if (room.isNotBlank()) append(", kept in the $room")
+        append(".\n")
+        if (withPhoto) append("The photo shows it. Use what you can see in the photo.\n")
+        append("Write two different hints, each one short sentence, max 10 words:\n")
+        if (kind == "person") {
+            append("- \"hint1\": what this person looks like in the photo (hair, glasses, smile, clothes).\n")
+            append("- \"hint2\": another thing you can see about them, or what they are doing.\n")
+            append("Never guess their relationship, age or feelings. Do not say he or she unless the photo makes it clear.\n")
+        } else if (kind == "place") {
+            append("- \"hint1\": what you do there, or why you go there.\n")
+            append("- \"hint2\": what it looks like${if (withPhoto) " in the photo" else ""}.\n")
+        } else {
+            append("- \"hint1\": what you do with it, or what it is for.\n")
+            append("- \"hint2\": what it looks like${if (withPhoto) " in the photo (colour, shape, material)" else ""}.\n")
+        }
+        append("NEVER include the word \"$name\" or any part of it. Plain, warm, adult language. No questions.\n")
+        append("Answer with JSON only, like: {\"hint1\":\"You boil water in it for tea.\",\"hint2\":\"It is silver with a black handle.\"}")
+    }
+
+    /**
+     * Draft two hints for a "My words" photo. With a photo it runs on the phone when it
+     * can (the photo only goes to the cloud if the person allowed that); without one,
+     * only the name and kind are sent. The family edits the drafts before saving.
+     */
+    suspend fun suggestItemHints(name: String, kind: String, room: String, photo: Bitmap?, mode: InferenceMode): Sourced<ItemHints> {
+        val m = model(mode)
+        repeat(2) {
+            val prompt = itemHintsPrompt(name.trim(), kind, room, photo != null)
+            val res = withTimeout(AI_TIMEOUT_MS) {
+                m.generateContent(content { if (photo != null) image(photo); text(prompt) })
+            }
+            val d = parse<ItemHints>(res.text)
+            val ok = d != null && d.hint1.isNotBlank() &&
+                !Validate.cueLeaksWord(d.hint1, name, false) && !Validate.cueLeaksWord(d.hint2, name, false)
+            if (ok) return Sourced(d!!.copy(hint1 = d.hint1.trim(), hint2 = d.hint2.trim()), res.inferenceSource.toSource())
+        }
+        throw IllegalStateException("No usable hints")
+    }
+
     // ---- "Describe it" tiles -> candidate words -----------------------------------
 
     suspend fun describeCandidates(room: String?, kind: String?): Sourced<DescribeResult> {
