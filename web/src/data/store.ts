@@ -1,5 +1,6 @@
-// Firestore data layer. Only TEXT is stored (word, category, visual description).
-// User photos never leave the device.
+// Firestore data layer. Moments store TEXT only (word, category, visual description):
+// camera photos never leave the device. The one exception is "My words" (data/myWords.ts),
+// where the family deliberately shares a small photo with their circle.
 import {
   addDoc,
   collection,
@@ -282,6 +283,10 @@ export async function saveDeckAsset(circleId: string, date: string, name: string
 
 /** Resolve a saved deck file reference to something an <img>/<audio> can use. */
 export async function resolveDeckAsset(circleId: string, url?: string) {
+  if (url?.startsWith('item:')) {
+    const s = await getDoc(doc(db, 'circles', circleId, 'items', url.slice(5)));
+    return (s.data()?.photo as string | undefined) ?? undefined;
+  }
   if (!url?.startsWith('asset:')) return url;
   const snap = await getDoc(doc(db, 'circles', circleId, 'deckAssets', url.slice(6)));
   return (snap.data()?.dataUrl as string | undefined) ?? undefined;

@@ -4,7 +4,7 @@ import { startOver } from '../firebase';
 import { subscribeWins, todaysWords } from '../data/store';
 import { useProfile } from '../profile';
 
-export type Screen = 'home' | 'stuck' | 'describe' | 'practice' | 'wall';
+export type Screen = 'home' | 'stuck' | 'describe' | 'practice' | 'wall' | 'mywords';
 
 const hasOnDevice = typeof (globalThis as { LanguageModel?: unknown }).LanguageModel !== 'undefined';
 
@@ -134,6 +134,10 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             <button onClick={() => go('describe')}>🧩 Describe it</button>
           </>
         )}
+        <button onClick={() => go('mywords')}>
+          📸 My words
+          <small>{survivor ? 'Photos of your own people and things' : 'Add photos of their people and things'}</small>
+        </button>
         <button onClick={() => go('practice')}>✨ Practice</button>
         <button className={survivor ? '' : 'primary big'} onClick={() => go('wall')}>
           ❤️ Words found again

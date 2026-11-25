@@ -137,3 +137,24 @@ button.choice { justify-content: flex-start; font-size: 1.15rem; text-transform:
 .pic-grid button { padding: 4px; aspect-ratio: 1; background: #fff; border-radius: 18px; min-height: 0; }
 .pic-grid img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; display: block; }
 .chosen-pic { display: block; width: 170px; height: 170px; margin: 0 auto; object-fit: cover; border-radius: 24px; }
+
+/* "My words" */
+.title { font-size: 1.6rem; margin: 4px 0 0; }
+.row { display: flex; gap: 12px; }
+.row > * { flex: 1; }
+.my-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.my-card { flex-direction: column; align-items: stretch; padding: 8px; gap: 4px; text-align: left; }
+.my-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; }
+.my-card strong { font-size: 1.1rem; }
+.my-card small { flex-basis: auto; }
+.my-photo { width: 100%; aspect-ratio: 1.3; object-fit: cover; border-radius: 18px; }
+.my-photo.empty { display: grid; place-items: center; font-size: 3rem; border: 2px dashed var(--line); aspect-ratio: 1.6; }
+.field { display: flex; flex-direction: column; gap: 6px; font-weight: 700; }
+.field input { font: inherit; font-weight: 400; font-size: 1.15rem; padding: 14px; border-radius: 14px; border: 2px solid var(--line); background: var(--surface); color: inherit; }
+.field input[aria-invalid='true'] { border-color: #c0392b; }
+.field small { font-weight: 400; }
+.warn { color: #c0392b; }
+.chips { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.chips legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
+.chip { min-height: 48px; padding: 8px 16px; flex: 0 0 auto; }
+.chip.on { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -100,6 +101,17 @@ fun HomeScreen() {
         if (!survivor) {
             HeroCard(Icons.Rounded.Favorite, "Cheer them on", "See the words they found again and send a heart") {
                 app.screen = Screen.WALL
+            }
+        }
+        Card(Modifier.fillMaxWidth(), onClick = { app.screen = Screen.MY_WORDS }, padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Icons.Rounded.AddAPhoto, cs.tertiaryContainer, cs.tertiary, 72.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("My words", style = MaterialTheme.typography.titleLarge)
+                    Muted(if (survivor) "Photos of your own people and things" else "Add photos of their people and things")
+                }
+                Arrow()
             }
         }
         Eyebrow(if (survivor) "Your progress" else "Their progress", Modifier.padding(top = 8.dp))

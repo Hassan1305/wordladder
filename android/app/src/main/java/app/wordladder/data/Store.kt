@@ -280,6 +280,42 @@ object Store {
         ).await()
     }
 
+    // ---- My words -------------------------------------------------------------
+
+    private fun items(circleId: String) = db.collection("circles").document(circleId).collection("items")
+
+    private fun itemFrom(d: DocumentSnapshot) = MyItem(
+        id = d.id, name = d.getString("name") ?: "", kind = d.getString("kind") ?: "thing",
+        room = d.getString("room") ?: "", hint = d.getString("hint") ?: "", photo = d.getString("photo") ?: "",
+        addedByName = d.getString("addedByName") ?: "",
+    )
+
+    fun subscribeItems(circleId: String, cb: (List<MyItem>) -> Unit): ListenerRegistration =
+        items(circleId).orderBy("createdAt", Query.Direction.DESCENDING).addSnapshotListener { s, e ->
+            if (e != null) { Log.w(TAG, "items", e); return@addSnapshotListener }
+            cb(s?.documents.orEmpty().map(::itemFrom).filter { it.name.isNotBlank() })
+        }
+
+    suspend fun loadItems(circleId: String): List<MyItem> =
+        runCatching { items(circleId).fetch().documents.map(::itemFrom).filter { it.name.isNotBlank() } }.getOrDefault(emptyList())
+
+    /** Saved to the local cache at once and synced when online. */
+    fun addItem(circleId: String, p: Profile, name: String, kind: String, room: String, hint: String, photo: String) {
+        items(circleId).add(
+            mapOf(
+                "name" to name.trim(), "kind" to kind, "room" to room, "hint" to hint.trim(), "photo" to photo,
+                "addedBy" to p.uid, "addedByName" to p.displayName, "createdAt" to FieldValue.serverTimestamp(),
+            ),
+        ).addOnFailureListener { Log.w(TAG, "addItem", it) }
+    }
+
+    fun deleteItem(circleId: String, id: String) {
+        items(circleId).document(id).delete().addOnFailureListener { Log.w(TAG, "deleteItem", it) }
+    }
+
+    suspend fun itemPhoto(circleId: String, id: String): String? =
+        runCatching { items(circleId).document(id).fetch().getString("photo") }.getOrNull()
+
     /** A deck file saved by the web app in Firestore ("asset:<id>") as a data: URL. */
     suspend fun deckAssetDataUrl(circleId: String, url: String): String? {
         if (!url.startsWith("asset:")) return null

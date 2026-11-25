@@ -77,6 +77,8 @@ data class LadderData(
     val syllables: Int = 1,
     val sentence: String = "",
     val sentenceAlt: String = "",
+    /** Label for the first hint when it isn't "what it's for" (e.g. a family's own hint). */
+    val useLabel: String = "",
 ) {
     fun toMap() = mapOf(
         "word" to word,
@@ -84,6 +86,7 @@ data class LadderData(
         "syllables" to syllables,
         "sentence" to sentence,
         "sentenceAlt" to sentenceAlt,
+        "useLabel" to useLabel,
     )
 
     companion object {
@@ -95,6 +98,7 @@ data class LadderData(
                 syllables = (m["syllables"] as? Number)?.toInt() ?: 1,
                 sentence = m["sentence"] as? String ?: "",
                 sentenceAlt = m["sentenceAlt"] as? String ?: "",
+                useLabel = m["useLabel"] as? String ?: "",
             )
         }
     }

@@ -76,6 +76,7 @@ fun PracticeScreen() {
     var i by remember { mutableIntStateOf(0) }
     var found by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
+    var playOld by remember { mutableStateOf(false) }
 
     LaunchedEffect(profile.circleId) {
         try {
@@ -95,10 +96,16 @@ fun PracticeScreen() {
     fun build() = scope.launch {
         error = null
         try {
+            // "My words" first: the family's own photo and hints, no AI.
+            val mine = Store.loadItems(profile.circleId).associateBy { it.name.trim().lowercase() }
             val out = todayWords.mapIndexed { n, w ->
                 busy = "Making a card for word ${n + 1} of ${todayWords.size}…"
-                val (ladder, _) = Hybrid.buildLadder(w.word, InferenceMode.PREFER_IN_CLOUD)
-                DeckCard(w.word, ladder, Library.imagePath(w.word)?.let { "/$it" }, Library.voicePath(w.word)?.let { "/$it" })
+                val own = mine[w.word.trim().lowercase()]
+                if (own != null) DeckCard(own.name, own.ladder, "item:${own.id}")
+                else {
+                    val (ladder, _) = Hybrid.buildLadder(w.word, InferenceMode.PREFER_IN_CLOUD)
+                    DeckCard(w.word, ladder, Library.imagePath(w.word)?.let { "/$it" }, Library.voicePath(w.word)?.let { "/$it" })
+                }
             }
             Store.saveDeck(profile.circleId, out)
             cards = out
@@ -113,8 +120,9 @@ fun PracticeScreen() {
     }
 
     val list = cards
-    val card = list?.getOrNull(i)
     val canBuild = todayWords.isNotEmpty() && deckDate != Store.todayKey()
+    // Today's new words come first; an older deck plays only if they ask for it.
+    val card = if (canBuild && !playOld) null else list?.getOrNull(i)
     val buildLabel = "Make practice cards"
     val ladderState = if (card != null && !finished) rememberLadder(card.ladder, profile.prefs.cueOrder) else null
 
@@ -140,8 +148,12 @@ fun PracticeScreen() {
                     if (ok) found++
                     if (i + 1 >= list!!.size) finished = true else i++
                 })
-                canBuild -> BigButton(buildLabel, { build() }, Kind.PRIMARY, icon = Icons.Rounded.AutoAwesome,
-                    note = "Hints are written from the words, never your photos")
+                canBuild -> {
+                    BigButton(buildLabel, { build() }, Kind.PRIMARY, icon = Icons.Rounded.AutoAwesome,
+                        note = "Hints are written from the words, never your photos")
+                    if (!list.isNullOrEmpty()) BigButton("Practise the last cards instead", { playOld = true; restart() },
+                        Kind.QUIET, icon = Icons.Rounded.Replay)
+                }
             }
         },
     ) {
@@ -190,7 +202,7 @@ fun PracticeScreen() {
                     }
                 }
                 Prompt(if (hasPic) "What is this?" else "What’s the word?")
-                LadderView(ladderState, profile.prefs.speakHints)
+                LadderView(ladderState, profile.prefs.speakHints, img?.takeIf { card.imageUrl?.startsWith("item:") == true })
             }
             !canBuild && error == null -> {
                 Spacer(Modifier.height(32.dp))
@@ -216,5 +228,6 @@ fun PracticeScreen() {
 private suspend fun resolve(circleId: String, url: String?): String? = when {
     url == null -> null
     url.startsWith("asset:") -> runCatching { Store.deckAssetDataUrl(circleId, url) }.getOrNull()
+    url.startsWith("item:") -> Store.itemPhoto(circleId, url.removePrefix("item:"))
     else -> url.removePrefix("/")
 }

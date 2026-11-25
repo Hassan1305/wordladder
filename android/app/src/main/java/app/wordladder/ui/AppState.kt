@@ -16,7 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Screen { HOME, STUCK, DESCRIBE, PRACTICE, WALL, SETTINGS }
+enum class Screen { HOME, STUCK, DESCRIBE, PRACTICE, WALL, SETTINGS, MY_WORDS }
 
 sealed interface Boot {
     data object Loading : Boot

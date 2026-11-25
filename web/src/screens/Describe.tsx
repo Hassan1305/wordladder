@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { LadderData } from '../ai/schemas';
 import { templateLadder } from '../ai/validate';
 import { Ladder } from '../components/Ladder';
@@ -6,6 +6,7 @@ import { TilePic } from '../components/Pic';
 import { SourceBadge } from '../components/SourceBadge';
 import { logMoment } from '../data/store';
 import { libraryImage, libraryLadder, wordsFor } from '../library/words';
+import { hasRoom, itemLadder, subscribeItems, type MyItem } from '../data/myWords';
 import { useProfile } from '../profile';
 
 // Tiles show bundled pictures (public/library/tile-*.jpg), falling back to emoji.
@@ -29,7 +30,7 @@ type Phase =
   | { k: 'room' }
   | { k: 'kind'; room: string }
   | { k: 'pick'; room: string; kind: string }
-  | { k: 'ladder'; ladder: LadderData; room: string; kind: string }
+  | { k: 'ladder'; ladder: LadderData; room: string; kind: string; pic?: string }
   | { k: 'saved'; word: string; found: boolean };
 
 /**
@@ -40,9 +41,17 @@ type Phase =
 export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: () => void }) {
   const { profile } = useProfile();
   const [phase, setPhase] = useState<Phase>({ k: 'room' });
+  // The family's own photos ("My words") come first in the picture grid.
+  const [mine, setMine] = useState<MyItem[]>([]);
+  useEffect(() => {
+    if (!profile) return;
+    return subscribeItems(profile.circleId, setMine);
+  }, [profile]);
 
   const pick = (word: string, room: string, kind: string) =>
-    setPhase({ k: 'ladder', ladder: libraryLadder(word) ?? templateLadder(word), room, kind });
+    setPhase({ k: 'ladder', ladder: libraryLadder(word) ?? templateLadder(word), room, kind, pic: libraryImage(word) });
+  const pickMine = (i: MyItem, room: string, kind: string) =>
+    setPhase({ k: 'ladder', ladder: itemLadder(i), room, kind, pic: i.photo });
 
   const done = (level: number, found: boolean) => {
     if (phase.k !== 'ladder' || !profile) return;
@@ -105,6 +114,13 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
           <p className="cue">Which one is it?</p>
           <p className="muted">Tap its picture. The hints come next.</p>
           <div className="pic-grid">
+            {mine
+              .filter((i) => i.kind === phase.kind && (!hasRoom(i.kind) || !i.room || i.room === phase.room))
+              .map((i, n) => (
+                <button key={i.id} aria-label={`Your picture ${n + 1}`} onClick={() => pickMine(i, phase.room, phase.kind)}>
+                  <img src={i.photo} alt="" />
+                </button>
+              ))}
             {wordsFor(phase.room, phase.kind).map((w, i) => (
               <button key={w} aria-label={`Picture ${i + 1}`} onClick={() => pick(w, phase.room, phase.kind)}>
                 <img src={libraryImage(w)} alt="" />
@@ -120,7 +136,7 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
 
       {phase.k === 'ladder' && (
         <>
-          <img className="chosen-pic" src={libraryImage(phase.ladder.word)} alt="" />
+          {phase.pic && <img className="chosen-pic" src={phase.pic} alt="" />}
           <Ladder
             key={phase.ladder.word}
             ladder={phase.ladder}

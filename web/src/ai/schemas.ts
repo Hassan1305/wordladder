@@ -19,6 +19,8 @@ export interface LadderData {
   syllables: number;
   sentence: string;
   sentenceAlt: string;
+  /** Label for the first hint when it isn't "what it's for" (e.g. a family's own hint). */
+  useLabel?: string;
 }
 
 export interface DescribeResult {

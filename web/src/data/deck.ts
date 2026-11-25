@@ -1,3 +1,4 @@
+import { itemLadder, loadItems } from './myWords';
 // Builds the evening practice deck in the cloud from a list of stuck words.
 // Shared by the Practice screen and the demo seed script.
 import { buildLadder, InferenceMode } from '../ai/hybrid';
@@ -19,8 +20,15 @@ export async function buildDeck(
   date = todayKey(),
 ): Promise<DeckCard[]> {
   const out: DeckCard[] = [];
+  // "My words" first: the family's own photo and hints, no AI.
+  const mine = new Map((await loadItems(circleId).catch(() => [])).map((i) => [i.name.trim().toLowerCase(), i]));
   for (const w of words) {
     onProgress?.(`Making a card for word ${out.length + 1} of ${words.length}…`);
+    const own = mine.get(w.word.trim().toLowerCase());
+    if (own) {
+      out.push({ word: own.name, ladder: itemLadder(own), imageUrl: `item:${own.id}` });
+      continue;
+    }
     // Richer cloud ladder for practice (not time-critical).
     const { data: ladder } = await buildLadder(w.word, InferenceMode.PREFER_IN_CLOUD);
     const card: DeckCard = { word: w.word, ladder };

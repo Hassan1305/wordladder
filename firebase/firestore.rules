@@ -30,9 +30,24 @@ service cloud.firestore {
         );
       }
 
+      // "My words": the family's own photos and names. Shared with the circle only.
+      // The photo is a small JPEG data: URL (~50 KB); capped well under the 1 MiB doc limit.
+      match /items/{id} {
+        allow read, delete: if isMember(cid);
+        allow create, update: if isMember(cid)
+          && request.resource.data.keys().hasOnly(['name', 'kind', 'room', 'hint', 'photo', 'addedBy', 'addedByName', 'createdAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+          && request.resource.data.kind in ['food', 'tool', 'clothing', 'thing', 'person', 'place']
+          && request.resource.data.room is string && request.resource.data.room.size() <= 20
+          && request.resource.data.hint is string && request.resource.data.hint.size() <= 120
+          && request.resource.data.photo is string && request.resource.data.photo.matches('data:image/jpeg;base64,.*')
+          && request.resource.data.photo.size() <= 300000
+          && request.resource.data.addedBy == request.auth.uid;
+      }
+
       // Text-only data: moments, per-word summaries, decks, wins.
       match /{sub}/{id} {
-        allow read, write: if sub != 'members' && isMember(cid);
+        allow read, write: if !(sub in ['members', 'items']) && isMember(cid);
       }
     }
   }

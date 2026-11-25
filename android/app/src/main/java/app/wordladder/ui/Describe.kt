@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import app.wordladder.ai.Validate
 import app.wordladder.data.LadderData
 import app.wordladder.data.Moment
+import app.wordladder.data.MyItem
+import app.wordladder.data.MyWords
 import app.wordladder.data.MomentSource
 import app.wordladder.data.Source
 import app.wordladder.data.Store
@@ -50,7 +53,7 @@ private sealed interface DescPhase {
     data object Room : DescPhase
     data class Kind(val room: String) : DescPhase
     data class Pick(val room: String, val kind: String) : DescPhase
-    data class Ladder(val ladder: LadderData, val room: String, val kind: String) : DescPhase
+    data class Ladder(val ladder: LadderData, val room: String, val kind: String, val pic: String?) : DescPhase
     data class Saved(val word: String, val found: Boolean) : DescPhase
 }
 
@@ -65,9 +68,18 @@ fun DescribeScreen() {
     val profile = app.profile ?: return
     val scope = rememberCoroutineScope()
     var phase by remember { mutableStateOf<DescPhase>(DescPhase.Room) }
+    // The family's own photos ("My words") come first in the picture grid.
+    var mine by remember { mutableStateOf<List<MyItem>>(emptyList()) }
+    DisposableEffect(profile.circleId) {
+        val reg = Store.subscribeItems(profile.circleId) { mine = it }
+        onDispose { reg.remove() }
+    }
 
     fun pick(word: String, room: String, kind: String) {
-        phase = DescPhase.Ladder(Library.ladder(word) ?: Validate.templateLadder(word), room, kind)
+        phase = DescPhase.Ladder(Library.ladder(word) ?: Validate.templateLadder(word), room, kind, Library.imagePath(word))
+    }
+    fun pickMine(item: MyItem, room: String, kind: String) {
+        phase = DescPhase.Ladder(item.ladder, room, kind, item.photo)
     }
 
     val p = phase
@@ -125,12 +137,16 @@ fun DescribeScreen() {
             is DescPhase.Pick -> {
                 Prompt("Which one is it?")
                 Muted("Tap its picture. The hints come next.")
-                Pictures(remember(p) { Library.wordsFor(p.room, p.kind) }) { pick(it, p.room, p.kind) }
+                val own = mine.filter { it.kind == p.kind && (!MyWords.hasRoom(it.kind) || it.room.isBlank() || it.room == p.room) }
+                val lib = remember(p) { Library.wordsFor(p.room, p.kind) }
+                Pictures(own.map { it.photo } + lib.map { Library.imagePath(it) }) { i ->
+                    if (i < own.size) pickMine(own[i], p.room, p.kind) else pick(lib[i - own.size], p.room, p.kind)
+                }
             }
             is DescPhase.Ladder -> {
                 // Keep the chosen picture in view while they think.
-                if (!ladderState!!.revealed) Centered { AssetImage(Library.imagePath(p.ladder.word), Modifier.size(170.dp).clip(RoundedCornerShape(28.dp)), 510) }
-                LadderView(ladderState!!, profile.prefs.speakHints)
+                if (!ladderState!!.revealed) Centered { AssetImage(p.pic, Modifier.size(170.dp).clip(RoundedCornerShape(28.dp)), 510) }
+                LadderView(ladderState!!, profile.prefs.speakHints, p.pic)
             }
             is DescPhase.Saved -> Saved(p.word, p.found)
         }
@@ -139,17 +155,17 @@ fun DescribeScreen() {
 
 /** Three-column grid of pictures with no labels, so the word stays hidden. */
 @Composable
-private fun Pictures(words: List<String>, onPick: (String) -> Unit) {
+private fun Pictures(pics: List<String?>, onPick: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        words.chunked(3).forEachIndexed { r, row ->
+        pics.chunked(3).forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEachIndexed { c, w ->
                     Surface(
-                        onClick = { onPick(w) }, shape = RoundedCornerShape(20.dp), color = Color.White,
+                        onClick = { onPick(r * 3 + c) }, shape = RoundedCornerShape(20.dp), color = Color.White,
                         border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.weight(1f).aspectRatio(1f).semantics { contentDescription = "Picture ${r * 3 + c + 1}" },
                     ) {
-                        AssetImage(Library.imagePath(w), Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)), 360)
+                        AssetImage(w, Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)), 360)
                     }
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }

@@ -89,7 +89,7 @@ fun Rungs(total: Int, filled: Int, done: Boolean, modifier: Modifier = Modifier)
  * No timers, no scores, no red error states.
  */
 @Composable
-fun LadderView(s: LadderState, speakHints: Boolean) {
+fun LadderView(s: LadderState, speakHints: Boolean, pic: String? = null) {
     LaunchedEffect(s.step) {
         if (speakHints && s.step > 0 && !s.revealed) Speech.speak(s.ladder.cues[s.cues[s.step - 1]])
     }
@@ -110,7 +110,8 @@ fun LadderView(s: LadderState, speakHints: Boolean) {
             AnimatedVisibility(true, enter = fadeIn() + scaleIn(initialScale = 0.9f)) {
                 Card(Modifier.fillMaxWidth(), color = cs.secondaryContainer, padding = 20.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        WordPic(s.ladder.word, 88)
+                        if (pic != null) AssetImage(pic, Modifier.size(88.dp).clip(RoundedCornerShape(21.dp)), 264)
+                        else WordPic(s.ladder.word, 88)
                         Spacer(Modifier.weight(1f))
                         RoundIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Say the word", { Speech.sayWord(s.ladder.word) },
                             size = 60.dp, container = cs.secondary, content = cs.onSecondary)
@@ -156,7 +157,7 @@ fun LadderView(s: LadderState, speakHints: Boolean) {
                         IconTile(CUE_ICON[k]!!, if (latest) cs.surface else cs.primaryContainer, cs.primary, 48.dp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Eyebrow(CUE_LABEL[k] ?: "")
+                            Eyebrow(if (k == CueKind.USE && s.ladder.useLabel.isNotBlank()) s.ladder.useLabel else CUE_LABEL[k] ?: "")
                             Text(s.ladder.cues[k], style = MaterialTheme.typography.titleLarge)
                         }
                         Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = cs.primary)

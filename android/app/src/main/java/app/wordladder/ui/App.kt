@@ -54,6 +54,7 @@ private fun Screens(app: AppState) {
             Screen.PRACTICE -> PracticeScreen()
             Screen.WALL -> WallScreen()
             Screen.SETTINGS -> SettingsScreen()
+            Screen.MY_WORDS -> MyWordsScreen()
         }
     }
 }

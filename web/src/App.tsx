@@ -4,6 +4,7 @@ import { loadLibraryIndex } from './library/words';
 import { loadProfile, savePrefs, warmCache, type Prefs, type Profile } from './data/store';
 import { ProfileContext } from './profile';
 import { Home, type Screen } from './screens/Home';
+import { MyWords } from './screens/MyWords';
 import { Onboard } from './screens/Onboard';
 import { Stuck } from './screens/Stuck';
 import { Describe } from './screens/Describe';
@@ -67,6 +68,7 @@ export default function App() {
   else if (screen === 'describe') body = <Describe onBack={home} onCamera={() => setScreen('stuck')} />;
   else if (screen === 'practice') body = <Practice onBack={home} />;
   else if (screen === 'wall') body = <Wall onBack={home} />;
+  else if (screen === 'mywords') body = <MyWords onBack={home} />;
   else body = <Home go={setScreen} />;
 
   return (
