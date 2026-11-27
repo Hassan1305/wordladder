@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +46,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +69,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -76,8 +79,9 @@ import app.wordladder.data.Source
 import app.wordladder.library.Library
 
 /**
- * Screen scaffold: safe areas, a round back button, an optional step progress bar
- * (one question per screen), scrolling content, and actions pinned for the thumb.
+ * Screen scaffold: safe areas, a plain back button, an optional step progress bar
+ * (one question per screen), a large serif page title, scrolling content, and
+ * actions pinned for the thumb.
  */
 @Composable
 fun ScreenFrame(
@@ -92,18 +96,14 @@ fun ScreenFrame(
     // On tablets, keep a comfortable reading width instead of stretching across the screen.
     Box(Modifier.fillMaxSize().background(background), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().safeDrawingPadding()) {
-            if (onBack != null || title != null || progress != null) {
+            if (onBack != null || progress != null) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (onBack != null) RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                    Spacer(Modifier.width(14.dp))
-                    when {
-                        progress != null -> StepBar(progress, Modifier.weight(1f))
-                        title != null -> Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        else -> Spacer(Modifier.weight(1f))
-                    }
+                    Spacer(Modifier.width(10.dp))
+                    if (progress != null) StepBar(progress, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                     Spacer(Modifier.width(14.dp))
                     trailing()
                 }
@@ -112,6 +112,8 @@ fun ScreenFrame(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                if (title != null) Text(title, style = MaterialTheme.typography.headlineLarge,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp).semantics { heading() })
                 content()
                 Spacer(Modifier.height(8.dp))
             }
@@ -126,23 +128,22 @@ fun ScreenFrame(
     }
 }
 
-/** Duolingo-style progress for multi-step flows. */
+/** Material 3 progress for multi-step flows. */
 @Composable
 fun StepBar(progress: Float, modifier: Modifier = Modifier) {
     val p by animateFloatAsState(progress.coerceIn(0f, 1f), spring(stiffness = Spring.StiffnessLow), label = "step")
     LinearProgressIndicator(
-        progress = { p }, modifier = modifier.height(14.dp).clip(CircleShape),
+        progress = { p }, modifier = modifier.height(6.dp),
         color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
+        strokeCap = StrokeCap.Round,
     )
 }
 
-/** 52dp round icon button on a white disc. */
+/** Round icon button (52dp, larger than the 48dp minimum). Plain by default; pass a container to fill it. */
 @Composable
 fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 52.dp,
-              container: Color = MaterialTheme.colorScheme.surface, content: Color = MaterialTheme.colorScheme.onSurface) {
+              container: Color = Color.Transparent, content: Color = MaterialTheme.colorScheme.onSurface) {
     Surface(onClick = onClick, shape = CircleShape, color = container, contentColor = content,
-        border = if (container == MaterialTheme.colorScheme.surface) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
         modifier = modifier.size(size).semantics { contentDescription = label }) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(size * 0.5f)) }
     }
@@ -151,8 +152,8 @@ fun RoundIcon(icon: ImageVector, label: String, onClick: () -> Unit, modifier: M
 enum class Kind { PRIMARY, NORMAL, QUIET }
 
 /**
- * Big, forgiving "chunky" buttons (min 64dp) with a pressed-down feel and a haptic tick.
- * The darker ledge under the button makes it read as tappable at a glance.
+ * Big, forgiving Material 3 buttons (min 64dp) with a haptic tick. Primary is a filled
+ * pill, normal is tonal, quiet is text only. Corners tighten while pressed (M3 Expressive).
  */
 @Composable
 fun BigButton(
@@ -167,27 +168,24 @@ fun BigButton(
     val haptic = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val ledge = if (kind == Kind.QUIET) 0.dp else 5.dp
-    val drop by animateDpAsState(if (pressed && enabled) ledge else 0.dp, spring(stiffness = Spring.StiffnessHigh), label = "drop")
+    val corner by animateDpAsState(if (pressed && enabled) 14.dp else 32.dp, spring(stiffness = Spring.StiffnessMediumLow), label = "corner")
     val cs = MaterialTheme.colorScheme
-    val (bg, fg, under) = when {
-        !enabled -> Triple(cs.surfaceContainerHigh, cs.onSurfaceVariant.copy(alpha = 0.6f), cs.surfaceContainerHigh)
-        kind == Kind.PRIMARY -> Triple(cs.primary, cs.onPrimary, Shade.primary)
-        kind == Kind.NORMAL -> Triple(cs.surface, cs.onSurface, Shade.outline)
-        else -> Triple(Color.Transparent, cs.primary, Color.Transparent)
+    val (bg, fg) = when {
+        !enabled -> cs.onSurface.copy(alpha = 0.10f) to cs.onSurface.copy(alpha = 0.45f)
+        kind == Kind.PRIMARY -> cs.primary to cs.onPrimary
+        kind == Kind.NORMAL -> cs.secondaryContainer to cs.onSecondaryContainer
+        else -> Color.Transparent to cs.primary
     }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(corner)
     Box(
-        modifier.fillMaxWidth().padding(top = drop)
-            .clickable(source, null, enabled, role = Role.Button) {
+        modifier.fillMaxWidth().clip(shape)
+            .clickable(source, androidx.compose.material3.ripple(), enabled, role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick()
             },
     ) {
-        Box(Modifier.matchParentSize().padding(top = ledge - drop).clip(shape).background(under))
         Row(
-            Modifier.fillMaxWidth().padding(bottom = ledge - drop).heightIn(min = 64.dp).clip(shape).background(bg)
-                .then(if (kind == Kind.NORMAL && enabled) Modifier.border(2.dp, cs.outline, shape) else Modifier)
-                .padding(horizontal = 22.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).background(bg)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -212,11 +210,13 @@ fun OptionCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val border by animateColorAsState(if (selected) cs.primary else cs.outline, label = "b")
-    val bg by animateColorAsState(if (selected) cs.primary.copy(alpha = 0.07f).compositeOver(cs.surface) else cs.surface, label = "bg")
+    val border by animateColorAsState(if (selected) cs.primary else cs.outlineVariant, label = "b")
+    val bg by animateColorAsState(if (selected) cs.primaryContainer else cs.surfaceContainerLow, label = "bg")
+    val edge = if (selected) 2.dp else 1.dp
+    val corner by animateDpAsState(if (selected) 28.dp else 20.dp, label = "corner")
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(22.dp), color = bg,
-        border = BorderStroke(2.dp, border), modifier = modifier.fillMaxWidth().heightIn(min = 76.dp),
+        onClick = onClick, shape = RoundedCornerShape(corner), color = bg,
+        border = BorderStroke(edge, border), modifier = modifier.fillMaxWidth().heightIn(min = 76.dp),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) { leading(); Spacer(Modifier.width(16.dp)) }
@@ -268,10 +268,10 @@ fun Muted(text: String, modifier: Modifier = Modifier, center: Boolean = false) 
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier,
         textAlign = if (center) TextAlign.Center else null)
 
-/** Small uppercase label above a group. */
+/** Small label above a group. */
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier) =
-    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
         modifier = modifier)
 
 /** Where inference ran. Lets judges (and curious users) see the hybrid at work. */
@@ -285,9 +285,8 @@ fun SourceBadge(source: Source?, show: Boolean) {
     }
     Surface(
         shape = CircleShape,
-        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        border = if (on) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, Modifier.size(18.dp))
@@ -328,18 +327,40 @@ fun WordPic(word: String, size: Int = 64, fallback: ImageVector? = null) {
     }
 }
 
-/** White rounded card. */
+/** Hairline edge that makes a light surface read as a sheet of paper on the desk. */
+@Composable
+fun paperEdge() = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+
+/**
+ * Paper card: warm white with a hairline edge (the default), or a tinted card with no
+ * edge when a colour is passed.
+ */
 @Composable
 fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, padding: Dp = 18.dp,
-         color: Color = MaterialTheme.colorScheme.surface, content: @Composable ColumnScope.() -> Unit) {
+         color: Color = MaterialTheme.colorScheme.surfaceContainerLow, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
-    val border = if (color == MaterialTheme.colorScheme.surface) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null
+    val edge = if (color == MaterialTheme.colorScheme.surfaceContainerLow) paperEdge() else null
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier, shape = shape, color = color, border = border) {
+        Surface(onClick = onClick, modifier = modifier, shape = shape, color = color, border = edge) {
             Column(Modifier.padding(padding), content = content)
         }
     } else {
-        Surface(modifier = modifier, shape = shape, color = color, border = border) { Column(Modifier.padding(padding), content = content) }
+        Surface(modifier = modifier, shape = shape, color = color, border = edge) { Column(Modifier.padding(padding), content = content) }
+    }
+}
+
+/**
+ * Empty screen: one of the library's hand-drawn pictures, a serif line and a short
+ * explanation. Each screen gets its own drawing, so they don't all look the same.
+ */
+@Composable
+fun EmptyState(word: String, title: String, body: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AssetImage(Library.imagePath(word), Modifier.size(208.dp).clip(CircleShape), maxSide = 624)
+        Spacer(Modifier.height(4.dp))
+        Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Muted(body, center = true)
     }
 }
 
@@ -352,7 +373,7 @@ fun Celebrate(icon: ImageVector = Icons.Rounded.Check, color: Color = MaterialTh
     Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(150.dp).scale(s).clip(CircleShape).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
             Box(Modifier.size(104.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(60.dp), tint = Color.White)
+                Icon(icon, null, Modifier.size(60.dp), tint = MaterialTheme.colorScheme.contentColorFor(color))
             }
         }
     }
@@ -365,3 +386,13 @@ fun Centered(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> 
 
 fun Modifier.semanticsButton(label: String) = semantics { role = Role.Button; contentDescription = label }
 
+
+/** The WordLadder mark on a tonal tile, in the current (wallpaper) colours. */
+@Composable
+fun AppLogo(size: Dp = 112.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center) {
+        Icon(androidx.compose.ui.res.painterResource(app.wordladder.R.drawable.ic_logo), null, Modifier.requiredSize(size * 1.6f),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}

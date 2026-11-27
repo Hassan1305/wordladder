@@ -5,7 +5,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Arrangement
@@ -125,8 +129,8 @@ fun LadderView(s: LadderState, speakHints: Boolean, pic: String? = null) {
                 }
             }
             listOf(s.ladder.sentence, s.ladder.sentenceAlt).filter { it.isNotBlank() }.forEach { line ->
-                Surface(shape = RoundedCornerShape(20.dp), color = cs.surface, onClick = { Speech.speak(line) },
-                    border = androidx.compose.foundation.BorderStroke(1.dp, cs.outline), modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(20.dp), color = cs.surfaceContainerLow, border = paperEdge(),
+                    onClick = { Speech.speak(line) }, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Say it", tint = cs.primary)
                         Spacer(Modifier.width(14.dp))
@@ -138,24 +142,28 @@ fun LadderView(s: LadderState, speakHints: Boolean, pic: String? = null) {
         }
         if (s.step == 0 && !s.revealed) {
             Card(Modifier.fillMaxWidth(), padding = 20.dp) {
-                IconTile(Icons.Rounded.Lightbulb, cs.secondaryContainer, cs.onSecondaryContainer, 52.dp)
-                Spacer(Modifier.height(14.dp))
                 Text("Take your time.", style = MaterialTheme.typography.headlineMedium)
                 Muted("Say it if you can. Tap Hint when you’d like a little help.")
             }
         }
+        // Bring each new hint into view: on a phone it would otherwise land under the buttons.
+        val newest = remember { BringIntoViewRequester() }
+        LaunchedEffect(s.step, s.revealed) { if (s.step > 0) { delay(350); newest.bringIntoView() } }
         s.cues.take(s.step).forEachIndexed { i, k ->
             val latest = i == s.step - 1 && !s.revealed
             AnimatedVisibility(true, enter = fadeIn() + expandVertically()) {
+                // Newest hint: a white card outlined in ink. Earlier hints step back to flat grey.
                 Surface(
-                    shape = RoundedCornerShape(22.dp), color = if (latest) cs.primaryContainer else cs.surface,
-                    border = if (latest) null else androidx.compose.foundation.BorderStroke(1.dp, cs.outline),
+                    shape = RoundedCornerShape(22.dp), color = if (latest) cs.surfaceContainerLow else cs.surfaceContainer,
+                    border = if (latest) BorderStroke(2.dp, cs.primary) else null,
                     onClick = { Speech.speak(s.ladder.cues[k]) },
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Hear: ${s.ladder.cues[k]}" },
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (i == s.step - 1) Modifier.bringIntoViewRequester(newest) else Modifier)
+                        .semantics { contentDescription = "Hear: ${s.ladder.cues[k]}" },
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(CUE_ICON[k]!!, if (latest) cs.surface else cs.primaryContainer, cs.primary, 48.dp)
-                        Spacer(Modifier.width(14.dp))
+                        Icon(CUE_ICON[k]!!, null, Modifier.size(30.dp), tint = cs.primary)
+                        Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Eyebrow(when {
                                 k == CueKind.USE && s.ladder.useLabel.isNotBlank() -> s.ladder.useLabel

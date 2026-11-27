@@ -62,7 +62,7 @@ private fun Screens(app: AppState) {
 @Composable
 private fun Splash() {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        AssetImage("brand/icon.jpg", Modifier.size(112.dp).clip(RoundedCornerShape(28.dp)))
+        AppLogo(112.dp)
         Thinking("Loading…")
     }
 }

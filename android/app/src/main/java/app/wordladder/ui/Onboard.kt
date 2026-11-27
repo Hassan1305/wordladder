@@ -251,7 +251,7 @@ private fun Welcome(onStart: () -> Unit, onDemo: () -> Unit, err: String?) {
             Column(Modifier.fillMaxWidth().safeDrawingPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AssetImage("brand/icon.jpg", Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)))
+                    AppLogo(40.dp)
                     Spacer(Modifier.width(10.dp))
                     Text("WordLadder", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 }
@@ -326,8 +326,8 @@ private fun CodeBoxes(code: String, onChange: (String) -> Unit) {
                         val c = code.getOrNull(i)
                         val active = i == code.length
                         Box(
-                            Modifier.weight(1f).aspectRatio(0.82f).clip(RoundedCornerShape(14.dp)).background(cs().surface)
-                                .border(2.dp, if (active) cs().primary else cs().outline, RoundedCornerShape(14.dp)),
+                            Modifier.weight(1f).aspectRatio(0.82f).clip(RoundedCornerShape(14.dp)).background(cs().surfaceContainerHigh)
+                                .border(2.dp, if (active) cs().primary else Color.Transparent, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(c?.toString() ?: "", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = cs().onSurface)

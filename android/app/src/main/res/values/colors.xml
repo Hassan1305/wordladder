@@ -1,4 +1,5 @@
 <resources>
-    <color name="bg">#FBF8F3</color>
-    <color name="primary">#1F6F5C</color>
+    <color name="bg">#FAF8F4</color>
+    <color name="primary">#1E1E1C</color>
+    <color name="ic_bg">#EFEBE4</color>
 </resources>

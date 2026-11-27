@@ -2,7 +2,9 @@
 
 package app.wordladder.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +15,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -193,35 +194,42 @@ fun PracticeScreen() {
                 val hasPic = card.imageUrl != null || own != null
                 // No picture to look at: start with the first hint so there is always something to go on.
                 LaunchedEffect(card) { if (!hasPic && ladderState.step == 0 && ladderState.canHint) ladderState.step = 1 }
-                if (hasPic) {
-                    Box {
-                        AssetImage(img, Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(28.dp))
-                            .background(Color.White))
-                        if (card.audioUrl != null) {
-                            RoundIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Listen", {
+                // The flashcard: picture and question on one sheet of paper. Once hints start
+                // it folds into a small header, so the hints stay on screen above the buttons.
+                val compact = ladderState.step > 0 || ladderState.revealed
+                Card(Modifier.fillMaxWidth().animateContentSize(), padding = 0.dp) {
+                    if (hasPic && compact) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AssetImage(img, Modifier.size(84.dp).clip(RoundedCornerShape(16.dp)).background(Color.White), 252)
+                            Spacer(Modifier.width(16.dp))
+                            Text("What is this?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            if (card.audioUrl != null) RoundIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Listen", {
                                 scope.launch { resolve(profile.circleId, card.audioUrl)?.let { Speech.play(it) } }
-                            }, Modifier.align(Alignment.BottomEnd).padding(14.dp), size = 60.dp,
-                                container = cs.primary, content = cs.onPrimary)
+                            }, size = 52.dp, container = cs.primary, content = cs.onPrimary)
+                        }
+                    } else if (hasPic) {
+                        Box {
+                            AssetImage(img, Modifier.fillMaxWidth().aspectRatio(1.15f).background(Color.White))
+                            if (card.audioUrl != null) {
+                                RoundIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Listen", {
+                                    scope.launch { resolve(profile.circleId, card.audioUrl)?.let { Speech.play(it) } }
+                                }, Modifier.align(Alignment.BottomEnd).padding(14.dp), size = 60.dp,
+                                    container = cs.primary, content = cs.onPrimary)
+                            }
                         }
                     }
+                    if (!(hasPic && compact)) Text(if (hasPic) "What is this?" else "What’s the word?", style = MaterialTheme.typography.headlineMedium,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 22.dp))
                 }
-                Prompt(if (hasPic) "What is this?" else "What’s the word?")
                 LadderView(ladderState, profile.prefs.speakHints, img?.takeIf { card.imageUrl?.startsWith("item:") == true })
             }
             !canBuild && error == null -> {
-                Spacer(Modifier.height(32.dp))
-                Centered { IconTile(Icons.Rounded.NightsStay, cs.secondaryContainer, cs.onSecondaryContainer, 112.dp) }
-                Text("Nothing to practise yet", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth())
-                Muted("Words you get stuck on today become tonight’s practice cards.", center = true, modifier = Modifier.fillMaxWidth())
+                EmptyState("lamp", "Nothing to practise yet", "Words you get stuck on today become tonight’s practice cards.")
             }
             canBuild -> {
-                Spacer(Modifier.height(32.dp))
-                Centered { IconTile(Icons.Rounded.AutoAwesome, cs.secondaryContainer, cs.onSecondaryContainer, 112.dp) }
-                Text("${todayWords.size} word${if (todayWords.size == 1) "" else "s"} from today", style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 // No list of the words here: seeing them first would spoil the practice.
-                Muted("The words you got stuck on today, each with its hints.", center = true, modifier = Modifier.fillMaxWidth())
+                EmptyState("pillow", "${todayWords.size} word${if (todayWords.size == 1) "" else "s"} from today",
+                    "The words you got stuck on today, each with its hints.")
             }
         }
         error?.let { if (busy == null) Muted(it) }

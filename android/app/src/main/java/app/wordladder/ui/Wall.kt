@@ -70,12 +70,7 @@ fun WallScreen() {
         when {
             list == null -> Thinking("Loading…")
             list.isEmpty() -> {
-                Spacer(Modifier.height(24.dp))
-                Centered { IconTile(Icons.Rounded.Favorite, cs.tertiaryContainer, cs.tertiary, 112.dp) }
-                Text("Nothing here yet", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth())
-                Muted("When a word comes back with fewer hints than before, it shows up here.", center = true,
-                    modifier = Modifier.fillMaxWidth())
+                EmptyState("letter", "Nothing here yet", "When a word comes back with fewer hints than before, it shows up here.")
             }
             else -> {
                 Muted("${list.size} word${if (list.size == 1) "" else "s"} came back with less help.")
@@ -88,8 +83,8 @@ fun WallScreen() {
             Card(Modifier.fillMaxWidth(), color = cs.primaryContainer, padding = 20.dp) {
                 Eyebrow("Family invite code")
                 Spacer(Modifier.height(6.dp))
-                Text(code, style = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 6.sp),
-                    color = cs.primary)
+                Text(code, style = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontSize = 40.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 6.sp), color = cs.onPrimaryContainer)
                 Spacer(Modifier.height(6.dp))
                 Text("Family can join on their own phone with this code and send hearts.",
                     style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer)
@@ -125,8 +120,7 @@ private fun WinRow(w: Win, mine: Boolean, onHeart: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             Surface(
                 onClick = onHeart, shape = RoundedCornerShape(18.dp),
-                color = if (mine) cs.tertiaryContainer else cs.surface, contentColor = cs.tertiary,
-                border = if (mine) null else BorderStroke(2.dp, cs.outline),
+                color = if (mine) cs.tertiaryContainer else cs.surfaceContainerHigh, contentColor = cs.tertiary,
                 modifier = Modifier.heightIn(min = 56.dp).semantics { contentDescription = if (mine) "Heart sent" else "Send a heart" },
             ) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {

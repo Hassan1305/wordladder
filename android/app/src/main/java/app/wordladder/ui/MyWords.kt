@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -103,21 +104,17 @@ fun MyWordsScreen() {
         when {
             list == null -> Thinking("Loading…")
             list.isEmpty() -> {
-                Spacer(Modifier.height(16.dp))
-                Centered { IconTile(Icons.Rounded.AddAPhoto, cs.primaryContainer, cs.primary, 112.dp) }
-                Text("No photos yet", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.fillMaxWidth(),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Muted("Try a family member, a pet, or the kettle in the kitchen.", center = true, modifier = Modifier.fillMaxWidth())
+                EmptyState("kettle", "No photos yet", "Try a family member, a pet, or the kettle in the kitchen.")
             }
             else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 list.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { item ->
-                            Card(Modifier.weight(1f), onClick = { removing = item }, padding = 8.dp) {
-                                AssetImage(item.photo, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)), 480)
-                                Text(item.name, style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.padding(start = 6.dp, top = 8.dp))
-                                Muted(MyWords.KIND_LABEL[item.kind] ?: item.kind, Modifier.padding(start = 6.dp, bottom = 4.dp))
+                            Card(Modifier.weight(1f), onClick = { removing = item }, padding = 0.dp) {
+                                AssetImage(item.photo, Modifier.fillMaxWidth().aspectRatio(1f), 480)
+                                Text(item.name, style = MaterialTheme.typography.titleLarge,
+                                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp))
+                                Muted(MyWords.KIND_LABEL[item.kind] ?: item.kind, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp))
                             }
                         }
                         if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -243,10 +240,13 @@ private fun AddItem(onDone: () -> Unit) {
             Image(img, "The photo", Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(24.dp)),
                 contentScale = ContentScale.Crop)
         } else {
-            Surface(shape = RoundedCornerShape(24.dp), color = cs.surface, border = BorderStroke(2.dp, cs.outline),
+            Surface(shape = RoundedCornerShape(24.dp), color = cs.surfaceContainerLow, border = paperEdge(),
                 modifier = Modifier.fillMaxWidth().aspectRatio(1.6f)) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    IconTile(Icons.Rounded.AddAPhoto, cs.primaryContainer, cs.primary, 88.dp)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center) {
+                    Icon(Icons.Rounded.AddAPhoto, null, Modifier.size(48.dp), tint = cs.primary)
+                    Spacer(Modifier.height(10.dp))
+                    Muted("No photo yet")
                 }
             }
         }
@@ -282,8 +282,8 @@ private fun AddItem(onDone: () -> Unit) {
         Eyebrow("Hints", Modifier.padding(top = 8.dp))
         Card(Modifier.fillMaxWidth(), color = cs.secondaryContainer, padding = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(Icons.Rounded.AutoAwesome, cs.surface, cs.onSecondaryContainer, 44.dp)
-                Spacer(Modifier.width(12.dp))
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(28.dp), tint = cs.onSecondaryContainer)
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Let AI suggest hints", style = MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer)
                     Text(planNote, style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)

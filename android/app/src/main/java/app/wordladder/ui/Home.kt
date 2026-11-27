@@ -105,7 +105,7 @@ fun HomeScreen() {
         }
         Card(Modifier.fillMaxWidth(), onClick = { app.screen = Screen.MY_WORDS }, padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(Icons.Rounded.AddAPhoto, cs.tertiaryContainer, cs.tertiary, 72.dp)
+                AssetImage(Library.imagePath("kettle"), Modifier.size(72.dp).clip(RoundedCornerShape(18.dp)), 300)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text("My words", style = MaterialTheme.typography.titleLarge)
@@ -117,7 +117,7 @@ fun HomeScreen() {
         Eyebrow(if (survivor) "Your progress" else "Their progress", Modifier.padding(top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Stat(
-                Icons.Rounded.AutoAwesome, cs.secondaryContainer, cs.onSecondaryContainer, today,
+                Icons.Rounded.AutoAwesome, cs.secondaryContainer, cs.primary, today,
                 if (today == 1) "word to practise" else "words to practise", "Practice", Modifier.weight(1f),
             ) { app.screen = Screen.PRACTICE }
             Stat(
@@ -131,10 +131,10 @@ fun HomeScreen() {
 @Composable
 private fun HeroCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Surface(onClick = onClick, shape = RoundedCornerShape(28.dp), color = cs.primary, contentColor = cs.onPrimary,
+    Surface(onClick = onClick, shape = RoundedCornerShape(32.dp), color = cs.primary, contentColor = cs.onPrimary,
         modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp)) {
         Column(Modifier.padding(22.dp)) {
-            Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.18f)),
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(cs.onPrimary.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(36.dp))
             }
@@ -144,8 +144,8 @@ private fun HeroCard(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(sub, style = MaterialTheme.typography.bodyLarge,
                     color = cs.onPrimary.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
-                Box(Modifier.size(52.dp).clip(CircleShape).background(cs.secondary), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(28.dp), tint = cs.onSecondary)
+                Box(Modifier.size(52.dp).clip(CircleShape).background(cs.onPrimary), contentAlignment = Alignment.Center) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(28.dp), tint = cs.primary)
                 }
             }
         }
@@ -161,9 +161,9 @@ private fun Stat(
     icon: androidx.compose.ui.graphics.vector.ImageVector, bg: Color, fg: Color, n: Int?, label: String, cta: String,
     modifier: Modifier, onClick: () -> Unit,
 ) {
-    Card(modifier, onClick = onClick, padding = 16.dp) {
-        IconTile(icon, bg, fg, 44.dp)
-        Spacer(Modifier.height(14.dp))
+    Card(modifier, onClick = onClick, padding = 18.dp) {
+        Icon(icon, null, Modifier.size(28.dp), tint = fg)
+        Spacer(Modifier.height(10.dp))
         Text(n?.toString() ?: "–", style = MaterialTheme.typography.displayMedium)
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))

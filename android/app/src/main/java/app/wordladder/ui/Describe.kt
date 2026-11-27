@@ -146,7 +146,11 @@ fun DescribeScreen() {
             }
             is DescPhase.Ladder -> {
                 // Keep the chosen picture in view while they think.
-                if (!ladderState!!.revealed) Centered { AssetImage(p.pic, Modifier.size(170.dp).clip(RoundedCornerShape(28.dp)), 510) }
+                if (!ladderState!!.revealed) Centered {
+                    Surface(shape = RoundedCornerShape(28.dp), color = Color.White, border = paperEdge()) {
+                        AssetImage(p.pic, Modifier.size(180.dp), 540)
+                    }
+                }
                 LadderView(ladderState!!, profile.prefs.speakHints, p.pic)
             }
             is DescPhase.Saved -> Saved(p.word, p.found)
@@ -162,8 +166,7 @@ private fun Pictures(pics: List<String?>, onPick: (Int) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEachIndexed { c, w ->
                     Surface(
-                        onClick = { onPick(r * 3 + c) }, shape = RoundedCornerShape(20.dp), color = Color.White,
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+                        onClick = { onPick(r * 3 + c) }, shape = RoundedCornerShape(20.dp), color = Color.White, border = paperEdge(),
                         modifier = Modifier.weight(1f).aspectRatio(1f).semantics { contentDescription = "Picture ${r * 3 + c + 1}" },
                     ) {
                         AssetImage(w, Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)), 360)
@@ -183,14 +186,13 @@ private fun Tiles(items: List<String>, onPick: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { key ->
                     Surface(
-                        onClick = { onPick(key) }, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.weight(1f),
+                        onClick = { onPick(key) }, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = paperEdge(), modifier = Modifier.weight(1f),
                     ) {
-                        Column(Modifier.padding(8.dp)) {
-                            AssetImage(tile(key), Modifier.fillMaxWidth().aspectRatio(1.15f).clip(RoundedCornerShape(18.dp))
-                                .background(Color.White), 480)
-                            Text((KIND_LABEL[key] ?: key).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 6.dp))
+                        Column {
+                            AssetImage(tile(key), Modifier.fillMaxWidth().aspectRatio(1.15f).background(Color.White), 480)
+                            Text((KIND_LABEL[key] ?: key).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 14.dp))
                         }
                     }
                 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -63,8 +65,8 @@ fun SettingsScreen() {
         Eyebrow("Hints")
         Card(Modifier.fillMaxWidth(), padding = 0.dp) {
             Toggle(Icons.AutoMirrored.Rounded.VolumeUp, "Read hints aloud", null, p.speakHints) { app.setPrefs(p.copy(speakHints = it)) }
-            HorizontalDivider(color = cs.outlineVariant)
-            Column(Modifier.padding(16.dp)) {
+            HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = cs.outlineVariant)
+            Column(Modifier.padding(18.dp)) {
                 Text("Hint order", style = MaterialTheme.typography.titleMedium)
                 ORDERS.forEach { (order, label) ->
                     Row(
@@ -84,7 +86,7 @@ fun SettingsScreen() {
         Card(Modifier.fillMaxWidth(), padding = 0.dp) {
             Toggle(Icons.Rounded.Cloud, "Let the cloud help with photos", "Only when this phone can’t name the thing",
                 p.cloudPhotoOptIn) { app.setPrefs(p.copy(cloudPhotoOptIn = it)) }
-            HorizontalDivider(color = cs.outlineVariant)
+            HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = cs.outlineVariant)
             Toggle(Icons.Rounded.Insights, "Show where the AI ran", "On device or cloud", p.showSourceBadge) {
                 app.setPrefs(p.copy(showSourceBadge = it))
             }
@@ -96,12 +98,11 @@ fun SettingsScreen() {
         }
 
         Eyebrow("On-device AI", Modifier.padding(top = 8.dp))
-        Card(Modifier.fillMaxWidth(), padding = 16.dp) {
+        Card(Modifier.fillMaxWidth(), padding = 18.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(Icons.Rounded.PhoneAndroid,
-                    if (state == Hybrid.DeviceState.AVAILABLE) cs.primaryContainer else cs.surfaceVariant,
-                    if (state == Hybrid.DeviceState.AVAILABLE) cs.primary else cs.onSurfaceVariant, 44.dp)
-                Spacer(Modifier.width(14.dp))
+                Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(28.dp),
+                    tint = if (state == Hybrid.DeviceState.AVAILABLE) cs.primary else cs.onSurfaceVariant)
+                Spacer(Modifier.width(16.dp))
                 Text(
                     when (state) {
                         null -> "Checking this phone…"
@@ -152,13 +153,14 @@ fun SettingsScreen() {
 private fun Toggle(icon: ImageVector, label: String, note: String?, on: Boolean, set: (Boolean) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).toggleable(on, role = Role.Switch, onValueChange = set).padding(16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).toggleable(on, role = Role.Switch, onValueChange = set)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconTile(icon, cs.primaryContainer, cs.primary, 44.dp)
-        Spacer(Modifier.width(14.dp))
+        Icon(icon, null, Modifier.size(26.dp), tint = cs.onSurfaceVariant)
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.titleSmall)
+            Text(label, style = MaterialTheme.typography.titleMedium)
             if (note != null) Muted(note)
         }
         Spacer(Modifier.width(12.dp))
