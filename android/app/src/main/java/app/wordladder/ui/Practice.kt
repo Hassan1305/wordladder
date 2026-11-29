@@ -190,7 +190,11 @@ fun PracticeScreen() {
                 )
                 // Library picture, else the person's own photo of it (kept on this phone).
                 val own = remember(card) { if (card.imageUrl == null) Library.ownPhotoPath(card.word) else null }
-                val img by produceState(own, card) { if (card.imageUrl != null) value = resolve(profile.circleId, card.imageUrl) }
+                // produceState keeps its value when the key changes, so reset it per card or the last card's picture lingers.
+                val img by produceState(own, card) {
+                    value = own
+                    if (card.imageUrl != null) value = resolve(profile.circleId, card.imageUrl)
+                }
                 val hasPic = card.imageUrl != null || own != null
                 // No picture to look at: start with the first hint so there is always something to go on.
                 LaunchedEffect(card) { if (!hasPic && ladderState.step == 0 && ladderState.canHint) ladderState.step = 1 }
