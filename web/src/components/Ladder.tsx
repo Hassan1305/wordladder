@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react';
 import type { CueKind, LadderData } from '../ai/schemas';
 import { sayWord, speak } from '../lib/audio';
 import { useProfile } from '../profile';
+import { Icon, type IconName } from './Icon';
+import { WordPic } from './Pic';
 
-const CUE_ICON: Record<CueKind, string> = { use: '✋', category: '🗂️', firstSound: '🔤' };
+const CUE_ICON: Record<CueKind, IconName> = { use: 'hand', category: 'shapes', firstSound: 'type' };
+const CUE_LABEL: Record<CueKind, string> = { use: 'What it’s for', category: 'What kind of thing', firstSound: 'First sound' };
 
 interface Props {
   ladder: LadderData;
@@ -39,50 +42,79 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt }: Props) {
 
   return (
     <div className="ladder">
-      <div className="ladder-cues">
-        {step === 0 && !revealed && <p className="cue cue-prompt">Take your time. Ready for a hint?</p>}
-        {cues.slice(0, step).map((k) => (
-          <p key={k} className="cue">
-            <span aria-hidden>{CUE_ICON[k]}</span> {ladder.cues[k]}
-          </p>
+      <div className="rungs" aria-hidden>
+        {[0, 1, 2, 3].map((n) => (
+          <span key={n} className={'rung' + (revealed || n < step ? ' on' : '')} />
         ))}
+      </div>
+      <p className="eyebrow">
+        {revealed ? 'The word' : step === 0 ? `${cues.length} hints ready` : `Hint ${step} of ${cues.length}`}
+      </p>
+      <div className="ladder-cues">
+        {step === 0 && !revealed && (
+          <p className="cue cue-prompt">Take your time. Say it if you can. Tap Hint when you’d like a little help.</p>
+        )}
         {revealed && (
           <div className="reveal">
-            <p className="word">{ladder.word}</p>
+            <div className="reveal-card">
+              <div className="reveal-top">
+                <WordPic word={ladder.word} />
+                <button className="round" aria-label="Say the word" onClick={() => speak(ladder.word)}>
+                  <Icon name="volume" />
+                </button>
+              </div>
+              <p className="word">{ladder.word.charAt(0).toUpperCase() + ladder.word.slice(1)}</p>
+            </div>
             <button className="sentence" onClick={() => speak(ladder.sentence)}>
-              🔊 {ladder.sentence}
+              <Icon name="volume" /> {ladder.sentence}
             </button>
             <button className="sentence alt" onClick={() => speak(ladder.sentenceAlt)}>
-              🔊 {ladder.sentenceAlt}
+              <Icon name="volume" /> {ladder.sentenceAlt}
             </button>
           </div>
         )}
+        {cues.slice(0, step).map((k, n) => (
+          <button
+            key={k}
+            className={'hint' + (!revealed && n === step - 1 ? ' newest' : '')}
+            onClick={() => speak(ladder.cues[k])}
+          >
+            <Icon name={CUE_ICON[k]} />
+            <span>
+              <span className="lab">{CUE_LABEL[k]}</span>
+              <span className="txt">{ladder.cues[k]}</span>
+            </span>
+            <span className="speak"><Icon name="volume" size={20} /></span>
+          </button>
+        ))}
       </div>
 
       <div className="actions">
         {!revealed ? (
           <>
-            <button className="primary" onClick={() => finish(true)}>
-              <span aria-hidden>✅</span> I got it
-            </button>
-            {step < cues.length ? (
-              <button onClick={() => setStep(step + 1)}>
-                <span aria-hidden>💡</span> {step === 0 ? 'Hint' : 'Next hint'}
+            <div className="row">
+              <button className="primary" onClick={() => finish(true)}>
+                <Icon name="check" /> Got it
               </button>
-            ) : (
-              <button onClick={() => finish(false)}>
-                <span aria-hidden>👀</span> Show the word
-              </button>
-            )}
+              {step < cues.length ? (
+                <button onClick={() => setStep(step + 1)}>
+                  <Icon name="bulb" /> {step === 0 ? 'Hint' : 'Next hint'}
+                </button>
+              ) : (
+                <button onClick={() => finish(false)}>
+                  <Icon name="eye" /> Show word
+                </button>
+              )}
+            </div>
             {onNotIt && (
               <button className="quiet" onClick={onNotIt}>
-                <span aria-hidden>↩️</span> That's not it
+                <Icon name="undo" size={20} /> That’s not it
               </button>
             )}
           </>
         ) : (
           <button className="primary" onClick={() => onDone(result.level, result.found)}>
-            <span aria-hidden>👍</span> Done
+            <Icon name="check" /> Done
           </button>
         )}
       </div>

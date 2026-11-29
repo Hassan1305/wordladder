@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import { useState } from 'react';
 import { createDemoAccount } from '../data/demo';
 import { createCircle, joinCircle, type Profile } from '../data/store';
@@ -40,10 +41,10 @@ export function Onboard({ uid, onReady }: { uid: string; onReady: (p: Profile) =
         <p className="cue cue-prompt thinking">{busy}</p>
       ) : mode === 'pick' ? (
         <div className="actions">
-          <button className="primary big" onClick={start}>🙋 I want help finding words</button>
-          <button onClick={() => setMode('join')}>👪 I’m family</button>
+          <button className="primary big" onClick={start}>I want help finding words</button>
+          <button onClick={() => setMode('join')}>I’m family</button>
           <button className="quiet" onClick={explore}>
-            👀 Explore a demo account
+            <Icon name="eye" size={22} /> Explore a demo account
             <small>Two weeks of a made-up user’s stuck words, wins and a ready practice deck. Yours alone to try.</small>
           </button>
         </div>
@@ -60,7 +61,7 @@ export function Onboard({ uid, onReady }: { uid: string; onReady: (p: Profile) =
           />
           <input className="field" placeholder="Nickname, e.g. Sam" value={name} onChange={(e) => setName(e.target.value)} />
           <button className="primary" onClick={join} disabled={code.trim().length < 6}>Join</button>
-          <button className="quiet" onClick={() => setMode('pick')}>⬅️ Back</button>
+          <button className="quiet" onClick={() => setMode('pick')}><Icon name="back" size={22} /> Back</button>
         </div>
       )}
       {err && <p className="muted" role="alert">{err}</p>}

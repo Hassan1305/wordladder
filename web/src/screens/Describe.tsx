@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import { useEffect, useState } from 'react';
 import type { LadderData } from '../ai/schemas';
 import { templateLadder } from '../ai/validate';
@@ -77,7 +78,7 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
   return (
     <section className="screen">
       <header className="bar">
-        <button className="quiet" onClick={back}>⬅️ Back</button>
+        <button className="quiet" onClick={back}><Icon name="back" size={22} /> Back</button>
         {phase.k === 'ladder' && <SourceBadge source="template" />}
       </header>
 
@@ -128,8 +129,8 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
             ))}
           </div>
           <div className="actions">
-            {onCamera && <button onClick={onCamera}>📷 Take a photo instead</button>}
-            <button className="quiet" onClick={() => setPhase({ k: 'room' })}>↩️ Start again</button>
+            {onCamera && <button onClick={onCamera}><Icon name="camera" size={22} /> Take a photo instead</button>}
+            <button className="quiet" onClick={() => setPhase({ k: 'room' })}><Icon name="undo" size={20} /> Start again</button>
           </div>
         </>
       )}
@@ -150,10 +151,10 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
       {phase.k === 'saved' && (
         <>
           <p className="word">{phase.word}</p>
-          <p className="cue">{phase.found ? 'You found it. 🎉' : 'Saved for tonight’s practice.'}</p>
+          <p className="cue">{phase.found ? 'You found it.' : 'Saved for tonight’s practice.'}</p>
           <div className="actions">
-            <button className="primary" onClick={() => setPhase({ k: 'room' })}>🧩 Another word</button>
-            <button onClick={onBack}>🏠 Home</button>
+            <button className="primary" onClick={() => setPhase({ k: 'room' })}><Icon name="puzzle" size={22} /> Another word</button>
+            <button onClick={onBack}><Icon name="home" size={22} /> Home</button>
           </div>
         </>
       )}

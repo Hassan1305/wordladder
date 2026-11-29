@@ -3,6 +3,7 @@ import { prepareOnDevice } from '../ai/hybrid';
 import { startOver } from '../firebase';
 import { subscribeWins, todaysWords } from '../data/store';
 import { useProfile } from '../profile';
+import { Icon } from '../components/Icon';
 
 export type Screen = 'home' | 'stuck' | 'describe' | 'practice' | 'wall' | 'mywords';
 
@@ -45,25 +46,26 @@ export function Home({ go }: { go: (s: Screen) => void }) {
     if (confirm(msg)) void startOver();
   };
 
+  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
+
   return (
     <section className="screen home">
-      <header className="bar">
-        <div className="brand">
-          <img className="brand-icon" src="/brand/icon.jpg" alt="" />
-          <h1>WordLadder</h1>
+      <header className="top">
+        <div>
+          <p className="date">{date}</p>
+          <h1 className="greeting">{survivor ? hello : `Hello, ${profile.displayName}.`}</h1>
         </div>
-        <button
-          className="quiet"
-          aria-label="Settings"
-          aria-expanded={showSettings}
-          onClick={() => setShowSettings(!showSettings)}
-        >
-          ⚙️
+        <button className="gear" aria-label="Settings" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
+          <Icon name="gear" size={24} />
         </button>
       </header>
 
       {profile.role === 'demo' && (
-        <p className="note">👀 Demo account. “Dad” is made up, and this copy is yours alone to try.</p>
+        <p className="note">
+          <Icon name="eye" size={18} /> Demo account. “Dad” is made up, and this copy is yours alone to try.
+        </p>
       )}
 
       {showSettings ? (
@@ -104,45 +106,63 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             </select>
           </label>
           <button className="quiet" onClick={prepare} disabled={!hasOnDevice}>
-            📥 {hasOnDevice ? 'Prepare on-device model' : 'On-device AI not supported in this browser'}
+            <Icon name="phone" size={20} /> {hasOnDevice ? 'Prepare on-device model' : 'On-device AI not supported in this browser'}
           </button>
           {model && <p className="muted">{model}</p>}
           <button className="quiet" onClick={confirmStartOver}>
-            ↺ {profile.role === 'demo' ? 'Leave the demo' : 'Start over'}
+            <Icon name="undo" size={20} /> {profile.role === 'demo' ? 'Leave the demo' : 'Start over'}
           </button>
         </div>
       ) : (
-        <div className="summary">
-          <p className="greeting">{survivor ? 'Take your time.' : `Hello, ${profile.displayName}.`}</p>
+        <>
+          {survivor && (
+            <button className="hero-card" onClick={() => go('stuck')}>
+              <span className="glyph"><Icon name="camera" size={26} /></span>
+              <span className="hero-row">
+                <span>
+                  <h3>Stuck on a word?</h3>
+                  <p>Point the camera at the thing</p>
+                </span>
+                <span className="go"><Icon name="arrow" size={24} /></span>
+              </span>
+            </button>
+          )}
+          {survivor && (
+            <button className="row-card" onClick={() => go('describe')}>
+              <span className="thumb"><Icon name="puzzle" size={26} /></span>
+              <span className="grow">
+                <strong>Describe it</strong>
+                <span className="sub">Tap where it is and what kind of thing</span>
+              </span>
+              <Icon name="chevron" size={22} />
+            </button>
+          )}
+          <button className="row-card" onClick={() => go('mywords')}>
+            <span className="thumb"><Icon name="photos" size={26} /></span>
+            <span className="grow">
+              <strong>My words</strong>
+              <span className="sub">{survivor ? 'Photos of your own people and things' : 'Add photos of their people and things'}</span>
+            </span>
+            <Icon name="chevron" size={22} />
+          </button>
+
+          <p className="eyebrow" style={{ marginTop: 6 }}>Your progress</p>
           <div className="stats">
             <button className="stat" onClick={() => go('practice')}>
+              <Icon name="sparkle" size={22} />
               <strong>{today ?? '–'}</strong>
-              <span>word{today === 1 ? '' : 's'} today</span>
+              <span>word{today === 1 ? '' : 's'} to practise</span>
+              <span className="more">Practice →</span>
             </button>
             <button className="stat" onClick={() => go('wall')}>
+              <span className="heart-ic"><Icon name="heart" size={22} /></span>
               <strong>{wins ?? '–'}</strong>
               <span>found again</span>
+              <span className="more">See them →</span>
             </button>
           </div>
-        </div>
+        </>
       )}
-
-      <div className="actions">
-        {survivor && (
-          <>
-            <button className="primary big" onClick={() => go('stuck')}>📷 I’m stuck on a word</button>
-            <button onClick={() => go('describe')}>🧩 Describe it</button>
-          </>
-        )}
-        <button onClick={() => go('mywords')}>
-          📸 My words
-          <small>{survivor ? 'Photos of your own people and things' : 'Add photos of their people and things'}</small>
-        </button>
-        <button onClick={() => go('practice')}>✨ Practice</button>
-        <button className={survivor ? '' : 'primary big'} onClick={() => go('wall')}>
-          ❤️ Words found again
-        </button>
-      </div>
     </section>
   );
 }

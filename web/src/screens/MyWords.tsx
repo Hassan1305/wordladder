@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import { useEffect, useState } from 'react';
 import { addItem, deleteItem, hasRoom, hintLeaks, KINDS, photoDataUrl, ROOMS, subscribeItems, type MyItem } from '../data/myWords';
 import { useProfile } from '../profile';
@@ -31,7 +32,7 @@ export function MyWords({ onBack }: { onBack: () => void }) {
   return (
     <section className="screen">
       <header className="bar">
-        <button className="quiet" onClick={onBack}>⬅️ Home</button>
+        <button className="quiet" onClick={onBack}><Icon name="back" size={22} /> Home</button>
       </header>
       <h1 className="title">My words</h1>
       <p className="muted">
@@ -57,7 +58,7 @@ export function MyWords({ onBack }: { onBack: () => void }) {
       )}
 
       <div className="actions">
-        <button className="primary big" onClick={() => setAdding(true)}>📸 Add a photo</button>
+        <button className="primary big" onClick={() => setAdding(true)}><Icon name="photos" size={22} /> Add a photo</button>
       </div>
     </section>
   );
@@ -94,18 +95,18 @@ function AddItem({ onDone }: { onDone: () => void }) {
   return (
     <section className="screen">
       <header className="bar">
-        <button className="quiet" onClick={onDone}>⬅️ Back</button>
+        <button className="quiet" onClick={onDone}><Icon name="back" size={22} /> Back</button>
       </header>
       <h1 className="title">Add a photo</h1>
 
-      {photo ? <img className="my-photo" src={photo} alt="The photo" /> : <div className="my-photo empty" aria-hidden>📸</div>}
+      {photo ? <img className="my-photo" src={photo} alt="The photo" /> : <div className="my-photo empty" aria-hidden><Icon name="photos" size={48} /></div>}
       <div className="row">
         <label className="button">
-          📷 {photo ? 'Retake' : 'Camera'}
+          <Icon name="camera" /> {photo ? 'Retake' : 'Camera'}
           <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
         </label>
         <label className="button">
-          🖼️ Choose
+          <Icon name="photos" size={22} /> Choose
           <input type="file" accept="image/*" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
         </label>
       </div>
@@ -146,15 +147,15 @@ function AddItem({ onDone }: { onDone: () => void }) {
         />
         <small className={leaks ? 'warn' : 'muted'}>
           {leaks
-            ? `⚠️ This gives the name away. Describe it without saying “${name.trim()}”.`
+            ? `This gives the name away. Describe it without saying “${name.trim()}”.`
             : 'Leave the name out. The app adds the first sound itself.'}
         </small>
       </label>
 
-      <p className="muted">🔒 This photo and name are shared with your family group on WordLadder, and no one else.</p>
+      <p className="muted"><Icon name="lock" size={16} /> This photo and name are shared with your family group on WordLadder, and no one else.</p>
 
       <div className="actions">
-        <button className="primary big" disabled={!ready} onClick={save}>✅ Save</button>
+        <button className="primary big" disabled={!ready} onClick={save}><Icon name="check" size={22} /> Save</button>
       </div>
     </section>
   );

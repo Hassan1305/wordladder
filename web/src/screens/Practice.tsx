@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import { useEffect, useState } from 'react';
 import { Ladder } from '../components/Ladder';
 import { SourceBadge } from '../components/SourceBadge';
@@ -88,7 +89,7 @@ export function Practice({ onBack }: { onBack: () => void }) {
   return (
     <section className="screen">
       <header className="bar">
-        <button className="quiet" onClick={onBack}>⬅️ Home</button>
+        <button className="quiet" onClick={onBack}><Icon name="back" size={22} /> Home</button>
         <SourceBadge source="in_cloud" />
       </header>
 
@@ -103,7 +104,7 @@ export function Practice({ onBack }: { onBack: () => void }) {
       {!busy && canBuild && (!card || finished) && (
         <div className="actions">
           <button className="primary big" onClick={build}>
-            ✨ Make today’s practice ({todayCount} word{todayCount === 1 ? '' : 's'})
+            <Icon name="sparkle" /> Make today’s practice ({todayCount} word{todayCount === 1 ? '' : 's'})
             <small>Pictures and voice are made in the cloud from the words, never from your photos.</small>
           </button>
         </div>
@@ -111,13 +112,13 @@ export function Practice({ onBack }: { onBack: () => void }) {
 
       {!busy && card && finished && (
         <>
-          <p className="word">🎉</p>
+          <p className="word"><Icon name="star" size={44} /></p>
           <p className="cue">
             That’s the deck. You found {foundCount} of {cards!.length}.
           </p>
           <div className={canBuild ? '' : 'actions'}>
-            <button className={canBuild ? 'quiet' : 'primary'} onClick={restart}>🔁 Go again</button>
-            <button className="quiet" onClick={onBack}>🏠 Home</button>
+            <button className={canBuild ? 'quiet' : 'primary'} onClick={restart}><Icon name="undo" size={22} /> Go again</button>
+            <button className="quiet" onClick={onBack}><Icon name="home" size={22} /> Home</button>
           </div>
         </>
       )}
@@ -126,17 +127,26 @@ export function Practice({ onBack }: { onBack: () => void }) {
         <>
           {canBuild && (
             <button className="quiet" onClick={build}>
-              ✨ Make today’s practice ({todayCount} word{todayCount === 1 ? '' : 's'})
+              <Icon name="sparkle" /> Make today’s practice ({todayCount} word{todayCount === 1 ? '' : 's'})
             </button>
           )}
           <p className="muted">
             {deckDate && deckDate !== todayKey() ? `Practice from ${niceDate(deckDate)} · ` : ''}Card {i + 1} of{' '}
             {cards!.length}
           </p>
-          {card.imageUrl && <img className="card-img" src={card.imageUrl} alt="" />}
-          {card.audioUrl && (
-            <button className="quiet" onClick={() => playUrl(card.audioUrl!)}>🔊 Listen</button>
-          )}
+          <div className="flash">
+            {card.imageUrl && (
+              <div className="flash-wrap">
+                <img className="flash-img" src={card.imageUrl} alt="" />
+                {card.audioUrl && (
+                  <button className="round" aria-label="Listen" onClick={() => playUrl(card.audioUrl!)}>
+                    <Icon name="volume" />
+                  </button>
+                )}
+              </div>
+            )}
+            <p className="flash-q">{card.imageUrl ? 'What is this?' : 'What’s the word?'}</p>
+          </div>
           <Ladder
             key={`${i}-${card.word}`}
             ladder={card.ladder}

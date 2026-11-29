@@ -1,3 +1,4 @@
+import { Icon } from '../components/Icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildLadder, identifyObject, InferenceMode, type Mode } from '../ai/hybrid';
 import type { IdentifyResult, LadderData } from '../ai/schemas';
@@ -145,7 +146,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
   return (
     <section className="screen">
       <header className="bar">
-        <button className="quiet" onClick={onBack}>⬅️ Home</button>
+        <button className="quiet" onClick={onBack}><Icon name="back" size={22} /> Home</button>
         {phase.k === 'ladder' && <SourceBadge source={phase.source} />}
       </header>
 
@@ -158,10 +159,10 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
           )}
           <div className="actions">
             {camOk !== false && (
-              <button className="primary big" onClick={capture}>📷 What is this?</button>
+              <button className="primary big" onClick={capture}><Icon name="camera" size={22} /> What is this?</button>
             )}
             <label className={camOk === false ? 'button primary big' : 'button'}>
-              🖼️ Pick a photo
+              <Icon name="photos" size={22} /> Pick a photo
               <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
             </label>
           </div>
@@ -188,14 +189,14 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
         <>
           <p className="cue">{phase.reason}</p>
           <div className="actions">
-            <button className="primary" onClick={onDescribe}>🧩 Describe it</button>
+            <button className="primary" onClick={onDescribe}><Icon name="puzzle" size={22} /> Describe it</button>
             {rc.bool('cloud_photo_fallback') && !phase.cloudTried && phase.hasPhoto && (
               <button onClick={() => identify(InferenceMode.ONLY_IN_CLOUD)}>
-                ☁️ Ask the cloud
+                <Icon name="cloud" size={22} /> Ask the cloud
                 <small>This photo will be sent to Google to identify it.</small>
               </button>
             )}
-            <button className="quiet" onClick={() => setPhase({ k: 'camera' })}>📷 Try again</button>
+            <button className="quiet" onClick={() => setPhase({ k: 'camera' })}><Icon name="camera" size={22} /> Try again</button>
           </div>
         </>
       )}
@@ -203,10 +204,10 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
       {phase.k === 'saved' && (
         <>
           <p className="word">{phase.word}</p>
-          <p className="cue">{phase.found ? 'You found it. 🎉' : 'Saved for tonight’s practice.'}</p>
+          <p className="cue">{phase.found ? 'You found it.' : 'Saved for tonight’s practice.'}</p>
           <div className="actions">
-            <button className="primary" onClick={() => setPhase({ k: 'camera' })}>📷 Another word</button>
-            <button onClick={onBack}>🏠 Home</button>
+            <button className="primary" onClick={() => setPhase({ k: 'camera' })}><Icon name="camera" size={22} /> Another word</button>
+            <button onClick={onBack}><Icon name="home" size={22} /> Home</button>
           </div>
         </>
       )}
