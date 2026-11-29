@@ -26,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -201,10 +203,19 @@ fun PracticeScreen() {
                 // The flashcard: picture and question on one sheet of paper. Once hints start
                 // it folds into a small header, so the hints stay on screen above the buttons.
                 val compact = ladderState.step > 0 || ladderState.revealed
+                // Tap the picture to see it full size.
+                var zoom by remember(card) { mutableStateOf(false) }
+                if (zoom) androidx.compose.ui.window.Dialog(onDismissRequest = { zoom = false }) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White)
+                        .clickable(onClickLabel = "Close") { zoom = false }) {
+                        AssetImage(img, Modifier.fillMaxWidth().heightIn(min = 280.dp, max = 560.dp), 1600, crop = false)
+                    }
+                }
                 Card(Modifier.fillMaxWidth().animateContentSize(), padding = 0.dp) {
                     if (hasPic && compact) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AssetImage(img, Modifier.size(84.dp).clip(RoundedCornerShape(16.dp)).background(Color.White), 252)
+                            AssetImage(img, Modifier.size(128.dp).clip(RoundedCornerShape(18.dp)).background(Color.White)
+                                .clickable(onClickLabel = "Enlarge picture") { zoom = true }, 384)
                             Spacer(Modifier.width(16.dp))
                             Text("What is this?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                             if (card.audioUrl != null) RoundIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Listen", {
@@ -213,7 +224,8 @@ fun PracticeScreen() {
                         }
                     } else if (hasPic) {
                         Box {
-                            AssetImage(img, Modifier.fillMaxWidth().aspectRatio(1.15f).background(Color.White))
+                            AssetImage(img, Modifier.fillMaxWidth().aspectRatio(1.15f).background(Color.White)
+                                .clickable(onClickLabel = "Enlarge picture") { zoom = true })
                             if (card.audioUrl != null) {
                                 RoundIcon(Icons.AutoMirrored.Rounded.VolumeUp, "Listen", {
                                     scope.launch { resolve(profile.circleId, card.audioUrl)?.let { Speech.play(it) } }
