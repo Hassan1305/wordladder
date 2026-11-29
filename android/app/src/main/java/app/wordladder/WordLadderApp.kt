@@ -10,5 +10,6 @@ class WordLadderApp : Application() {
         Fb.init(this)
         Library.init(this)
         Speech.init(this)
+        app.wordladder.data.HintHistory.init(this)
     }
 }

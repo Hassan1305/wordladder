@@ -287,7 +287,8 @@ object Store {
 
     private fun itemFrom(d: DocumentSnapshot) = MyItem(
         id = d.id, name = d.getString("name") ?: "", kind = d.getString("kind") ?: "thing",
-        room = d.getString("room") ?: "", hint = d.getString("hint") ?: "", hint2 = d.getString("hint2") ?: "", hintSource = d.getString("hintSource") ?: "family",
+        room = d.getString("room") ?: "",
+        hints = HintPick.merge(d.get("hints") as? List<*>, d.getString("hint") ?: "", d.getString("hint2") ?: ""), hintSource = d.getString("hintSource") ?: "family",
         photo = d.getString("photo") ?: "",
         addedByName = d.getString("addedByName") ?: "",
     )
@@ -302,10 +303,12 @@ object Store {
         runCatching { items(circleId).fetch().documents.map(::itemFrom).filter { it.name.isNotBlank() } }.getOrDefault(emptyList())
 
     /** Saved to the local cache at once and synced when online. */
-    fun addItem(circleId: String, p: Profile, name: String, kind: String, room: String, hint: String, hint2: String, photo: String, hintSource: String) {
+    fun addItem(circleId: String, p: Profile, name: String, kind: String, room: String, hints: List<String>, photo: String, hintSource: String) {
+        val clean = hints.map { it.trim().take(HintPick.MAX_LEN) }.filter { it.isNotEmpty() }.take(HintPick.MAX_HINTS)
+        // hint and hint2 stay in step with hints[0], hints[1] so older app versions still read the item.
         items(circleId).add(
             mapOf(
-                "name" to name.trim(), "kind" to kind, "room" to room, "hint" to hint.trim(), "hint2" to hint2.trim(),
+                "name" to name.trim(), "kind" to kind, "room" to room, "hints" to clean, "hint" to clean.getOrElse(0) { "" }, "hint2" to clean.getOrElse(1) { "" },
                 "hintSource" to hintSource, "photo" to photo,
                 "addedBy" to p.uid, "addedByName" to p.displayName, "createdAt" to FieldValue.serverTimestamp(),
             ),

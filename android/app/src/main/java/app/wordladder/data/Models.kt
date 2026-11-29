@@ -25,6 +25,8 @@ data class Prefs(
     val showSourceBadge: Boolean = true,
     /** Read each hint and the found word aloud automatically. Tapped sentences always play. */
     val speakHints: Boolean = true,
+    /** Show the word straight away in the camera and Describe-it ladders. Practice ignores this. */
+    val skipHints: Boolean = false,
 ) {
     fun toMap() = mapOf(
         "cueOrder" to cueOrder.map { it.key },
@@ -32,6 +34,7 @@ data class Prefs(
         "cloudPhotoOptIn" to cloudPhotoOptIn,
         "showSourceBadge" to showSourceBadge,
         "speakHints" to speakHints,
+        "skipHints" to skipHints,
     )
 
     companion object {
@@ -46,6 +49,7 @@ data class Prefs(
                 cloudPhotoOptIn = m["cloudPhotoOptIn"] as? Boolean ?: d.cloudPhotoOptIn,
                 showSourceBadge = m["showSourceBadge"] as? Boolean ?: d.showSourceBadge,
                 speakHints = m["speakHints"] as? Boolean ?: d.speakHints,
+                skipHints = m["skipHints"] as? Boolean ?: d.skipHints,
             )
         }
     }

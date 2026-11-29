@@ -10,16 +10,17 @@ data class MyItem(
     val name: String,
     val kind: String,
     val room: String,
-    val hint: String,
-    /** Second hint, usually drafted by the AI from the photo and edited by the family. */
-    val hint2: String = "",
+    /** The family's hints (any number, drafts from the AI that they checked, or their own words). */
+    val hints: List<String> = emptyList(),
     /** Who wrote the hints: "family", "on_device" or "in_cloud" (AI drafts the family checked). */
     val hintSource: String = "family",
     /** Small JPEG as a data: URL. */
     val photo: String,
     val addedByName: String,
 ) {
-    val ladder: LadderData get() = MyWords.ladder(this)
+    /** The ladder for this time: two hints, the ones shown longest ago first (see [HintPick]). */
+    fun ladder(circleId: String, rnd: kotlin.random.Random = kotlin.random.Random): LadderData =
+        MyWords.ladder(this, HintPick.pick(hints, HintHistory.lastShown(circleId, id, hints), rnd))
     val source: Source get() = when (hintSource) { "on_device" -> Source.ON_DEVICE; "in_cloud" -> Source.IN_CLOUD; else -> Source.TEMPLATE }
 }
 
@@ -34,11 +35,6 @@ object MyWords {
     /** People and places are not in a room. */
     fun hasRoom(kind: String) = kind !in setOf("person", "place")
 
-    private val CATEGORY = mapOf(
-        "person" to "It is someone you know.", "thing" to "It is a thing at home.", "food" to "It is food or drink.",
-        "tool" to "It is a tool.", "clothing" to "It is something to wear.", "place" to "It is a place you go.",
-    )
-
     private fun firstSound(name: String): String {
         val n = name.trim().lowercase()
         val two = n.take(2)
@@ -48,30 +44,19 @@ object MyWords {
         }
     }
 
-    fun ladder(i: MyItem): LadderData {
+    fun ladder(i: MyItem, picked: List<String>): LadderData {
         val n = i.name.trim()
         val person = i.kind == "person"
         val place = i.kind == "place"
-        val use = i.hint.trim().ifBlank {
-            when {
-                person -> "Think about who this is."
-                place -> "Think about where this is."
-                i.room.isNotBlank() -> "You keep it in the ${i.room}."
-                else -> "Think about what you do with it."
-            }
-        }
+        // Only the family's own hints, then the first sound. With none, the first sound stands alone.
         return LadderData(
             word = n,
-            cues = Cues(
-                use = use,
-                category = i.hint2.trim().ifBlank { CATEGORY[i.kind] ?: "It is an everyday thing." },
-                firstSound = "It starts with '${firstSound(n)}'.",
-            ),
+            cues = Cues(use = picked.getOrElse(0) { "" }, category = picked.getOrElse(1) { "" }, firstSound = "It starts with '${firstSound(n)}'."),
             syllables = maxOf(1, Regex("[aeiouy]+").findAll(n.lowercase()).count()),
             sentence = when { person -> "Hello, $n."; place -> "$n is a place I know."; else -> "Where is my $n?" },
             sentenceAlt = when { person -> "I'd like to see $n."; place -> "I'd like to go to $n."; else -> "I need the $n." },
             useLabel = "Hint",
-            categoryLabel = if (i.hint2.isNotBlank()) "Another hint" else "",
+            categoryLabel = if (picked.size > 1) "Another hint" else "",
         )
     }
 
