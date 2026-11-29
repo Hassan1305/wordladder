@@ -291,6 +291,7 @@ object Store {
         hints = HintPick.merge(d.get("hints") as? List<*>, d.getString("hint") ?: "", d.getString("hint2") ?: ""), hintSource = d.getString("hintSource") ?: "family",
         photo = d.getString("photo") ?: "",
         addedByName = d.getString("addedByName") ?: "",
+        addedBy = d.getString("addedBy") ?: "",
     )
 
     fun subscribeItems(circleId: String, cb: (List<MyItem>) -> Unit): ListenerRegistration =
@@ -304,15 +305,30 @@ object Store {
 
     /** Saved to the local cache at once and synced when online. */
     fun addItem(circleId: String, p: Profile, name: String, kind: String, room: String, hints: List<String>, photo: String, hintSource: String) {
-        val clean = hints.map { it.trim().take(HintPick.MAX_LEN) }.filter { it.isNotEmpty() }.take(HintPick.MAX_HINTS)
-        // hint and hint2 stay in step with hints[0], hints[1] so older app versions still read the item.
         items(circleId).add(
-            mapOf(
-                "name" to name.trim(), "kind" to kind, "room" to room, "hints" to clean, "hint" to clean.getOrElse(0) { "" }, "hint2" to clean.getOrElse(1) { "" },
-                "hintSource" to hintSource, "photo" to photo,
-                "addedBy" to p.uid, "addedByName" to p.displayName, "createdAt" to FieldValue.serverTimestamp(),
-            ),
+            itemFields(name, kind, room, hints, photo, hintSource) +
+                mapOf("addedBy" to p.uid, "addedByName" to p.displayName, "createdAt" to FieldValue.serverTimestamp()),
         ).addOnFailureListener { Log.w(TAG, "addItem", it) }
+    }
+
+    /**
+     * Saves an edit (local cache at once, synced when online). The rules accept a write only when
+     * addedBy is the writer, so addedBy stays as it is when they saved it themselves; when someone
+     * else in the family edits it, it becomes theirs (as on the web app). createdAt never changes.
+     */
+    fun updateItem(circleId: String, p: Profile, item: MyItem, name: String, kind: String, room: String, hints: List<String>, photo: String, hintSource: String) {
+        val owner = if (item.addedBy == p.uid) emptyMap() else mapOf("addedBy" to p.uid, "addedByName" to p.displayName)
+        items(circleId).document(item.id).update(itemFields(name, kind, room, hints, photo, hintSource) + owner)
+            .addOnFailureListener { Log.w(TAG, "updateItem", it) }
+    }
+
+    private fun itemFields(name: String, kind: String, room: String, hints: List<String>, photo: String, hintSource: String): Map<String, Any> {
+        val clean = HintPick.clean(hints)
+        // hint and hint2 stay in step with hints[0], hints[1] so older app versions still read the item.
+        return mapOf(
+            "name" to name.trim(), "kind" to kind, "room" to room, "hints" to clean, "hint" to clean.getOrElse(0) { "" }, "hint2" to clean.getOrElse(1) { "" },
+            "hintSource" to hintSource, "photo" to photo,
+        )
     }
 
     fun deleteItem(circleId: String, id: String) {

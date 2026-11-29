@@ -22,6 +22,17 @@ object HintPick {
             .sortedBy { lastShown[it] ?: 0L } // stable: the shuffle decides ties
             .take(count)
 
+    /** What gets saved: trimmed, single line, at most [MAX_LEN] each and [MAX_HINTS] in all, no blanks. */
+    fun clean(hints: List<String>): List<String> =
+        hints.map { it.replace(Regex("\\s+"), " ").trim().take(MAX_LEN).trim() }.filter { it.isNotEmpty() }.take(MAX_HINTS)
+
+    /** Move the entry at [index] by [delta] places (up is -1); out of range leaves the list as it is. */
+    fun <T> move(list: List<T>, index: Int, delta: Int): List<T> {
+        val to = index + delta
+        if (index !in list.indices || to !in list.indices) return list
+        return list.toMutableList().apply { add(to, removeAt(index)) }
+    }
+
     /** Hints from a stored document: `hints` if present, else the old `hint` and `hint2`. */
     fun merge(hints: List<*>?, hint: String, hint2: String): List<String> =
         (hints?.filterIsInstance<String>() ?: listOf(hint, hint2)).map { it.trim() }.filter { it.isNotEmpty() }

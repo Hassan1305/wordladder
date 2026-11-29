@@ -30,6 +30,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
@@ -90,7 +103,7 @@ fun MyWordsScreen() {
     val profile = app.profile ?: return
     var items by remember { mutableStateOf<List<MyItem>?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<MyItem?>(null) }
+    var editing by remember { mutableStateOf<MyItem?>(null) }
     DisposableEffect(profile.circleId) {
         val reg = Store.subscribeItems(profile.circleId) { items = it }
         onDispose { reg.remove() }
@@ -98,7 +111,11 @@ fun MyWordsScreen() {
     val cs = MaterialTheme.colorScheme
 
     if (adding) {
-        AddItem(onDone = { adding = false })
+        ItemEditor(null, onDone = { adding = false })
+        return
+    }
+    editing?.let { item ->
+        ItemEditor(item, onDone = { editing = null })
         return
     }
 
@@ -107,8 +124,8 @@ fun MyWordsScreen() {
         actions = { BigButton("Add a photo", { adding = true }, Kind.PRIMARY, icon = Icons.Rounded.AddAPhoto) },
     ) {
         Muted(
-            if (profile.actsAsSurvivor) "Photos of your own people and things, with their names. They show up in Describe it and in practice."
-            else "Add photos of their people and things, with names. They show up on their phone in Describe it and in practice.",
+            if (profile.actsAsSurvivor) "Photos of your own people and things, with their names. They show up in Describe it and in practice. Tap one to change it."
+            else "Add photos of their people and things, with names. They show up on their phone in Describe it and in practice. Tap one to change it.",
         )
         val list = items
         when {
@@ -120,7 +137,7 @@ fun MyWordsScreen() {
                 list.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { item ->
-                            Card(Modifier.weight(1f), onClick = { removing = item }, padding = 0.dp) {
+                            Card(Modifier.weight(1f), onClick = { editing = item }, padding = 0.dp) {
                                 AssetImage(item.photo, Modifier.fillMaxWidth().aspectRatio(1f), 480)
                                 Text(item.name, style = MaterialTheme.typography.titleLarge,
                                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp))
@@ -133,41 +150,46 @@ fun MyWordsScreen() {
             }
         }
     }
-
-    removing?.let { item ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            text = { Text("Remove “${item.name}” from My words? It goes for everyone in the family group.", style = MaterialTheme.typography.bodyLarge) },
-            confirmButton = { TextButton({ Store.deleteItem(profile.circleId, item.id); removing = null }) { Text("Remove") } },
-            dismissButton = { TextButton({ removing = null }) { Text("Keep it") } },
-        )
-    }
 }
 
+/** Adds a new item ([item] null) or edits one: same fields, same hint list, same checks. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddItem(onDone: () -> Unit) {
+private fun ItemEditor(item: MyItem?, onDone: () -> Unit) {
     val app = LocalApp.current
     val profile = app.profile ?: return
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     var photo by remember { mutableStateOf<Bitmap?>(null) }
-    var name by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf<String?>(null) }
-    var room by remember { mutableStateOf("") }
+    // Editing keeps the saved photo as it is unless they take or choose a new one.
+    var photoChanged by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf(item?.name ?: "") }
+    var kind by remember { mutableStateOf(item?.kind?.takeIf { it in MyWords.KINDS }) }
+    var room by remember { mutableStateOf(item?.room ?: "") }
     // Any number of hints (up to 20), each with a stable key so rows keep their focus and text.
-    var rows by remember { mutableStateOf(listOf(HintRow(0), HintRow(1))) }
-    var nextKey by remember { mutableIntStateOf(2) }
+    val startHints = item?.hints.orEmpty()
+    var rows by remember {
+        mutableStateOf(startHints.mapIndexed { i, h -> HintRow(i, h) }.ifEmpty { listOf(HintRow(0), HintRow(1)) })
+    }
+    var nextKey by remember { mutableIntStateOf(maxOf(2, startHints.size)) }
     var focusKey by remember { mutableStateOf<Int?>(null) }
-    var hintSource by remember { mutableStateOf("family") }
+    var hintSource by remember { mutableStateOf(item?.hintSource ?: "family") }
+    var confirmRemove by remember { mutableStateOf(false) }
+    LaunchedEffect(item?.id) {
+        val saved = item?.photo ?: return@LaunchedEffect
+        if (photo == null) photo = withContext(Dispatchers.Default) { decodeDataUrl(saved) }
+    }
     var suggesting by remember { mutableStateOf(false) }
     var suggestError by remember { mutableStateOf<String?>(null) }
     var suggested by remember { mutableStateOf<Source?>(null) }
 
     fun load(uri: Uri?) {
         if (uri == null) return
-        scope.launch { photo = withContext(Dispatchers.IO) { ctx.decodeUri(uri, 1024) } }
+        scope.launch {
+            val b = withContext(Dispatchers.IO) { ctx.decodeUri(uri, 1024) } ?: return@launch
+            photo = b; photoChanged = true
+        }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { load(it) }
     val shotUri = remember {
@@ -191,7 +213,8 @@ private fun AddItem(onDone: () -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onDone)
     // Saving needs no hint: the first sound is always there. A hint that gives the name away blocks saving.
     val anyLeak = rows.any { MyWords.hintLeaks(name, it.text) }
-    val ready = photo != null && name.isNotBlank() && kind != null && !anyLeak && !suggesting
+    val hasPhoto = photo != null || !item?.photo.isNullOrEmpty()
+    val ready = hasPhoto && name.isNotBlank() && kind != null && !anyLeak && !suggesting
     val filled = rows.filter { it.text.isNotBlank() }
 
     // Hybrid AI: with a photo, on this phone when it can; the photo goes to the cloud only if
@@ -217,38 +240,51 @@ private fun AddItem(onDone: () -> Unit) {
         val (mode, withPhoto) = plan ?: return
         suggesting = true; suggestError = null
         scope.launch {
-            try {
+            // Runs on its own so a model that stops answering can't hold the screen: after
+            // SUGGEST_TIMEOUT_MS the wait ends with a friendly message and the work is cancelled.
+            // Its own job, so a failure here can't cancel the rest of the screen.
+            val work = scope.async(SupervisorJob()) {
                 val small = if (withPhoto) photo?.shrink(512) else null
                 val rm = if (MyWords.hasRoom(k)) room else ""
                 val have = filled.map { it.text.trim() }
-                val (fresh, src) = if (have.isEmpty()) Hybrid.suggestItemHints(name, k, rm, small, mode)
+                if (have.isEmpty()) Hybrid.suggestItemHints(name, k, rm, small, mode)
                     .let { s -> Sourced(listOf(s.data.hint1, s.data.hint2), s.source) }
                 else Hybrid.suggestMoreHints(name, k, rm, small, mode, have)
+            }
+            try {
+                val (fresh, src) = withTimeout(SUGGEST_TIMEOUT_MS) { work.await() }
                 // Added after what is there; the family edits before saving.
                 val keep = filled
-                val added = fresh.map { it.trim().take(HintPick.MAX_LEN) }.filter { it.isNotBlank() }
+                val added = HintPick.clean(fresh).filter { !MyWords.hintLeaks(name, it) }
                     .take(HintPick.MAX_HINTS - keep.size).map { HintRow(nextKey++, it) }
-                rows = keep + added
-                hintSource = src.key; suggested = src
+                if (added.isNotEmpty()) { rows = keep + added; hintSource = src.key; suggested = src }
+                if (added.isEmpty()) suggestError = "The AI couldn’t write hints this time. Try again, or write them yourself."
             } catch (e: Exception) {
                 android.util.Log.w("MyWords", "suggest", e)
-                suggestError = if (ctx.isOnline() || mode == InferenceMode.ONLY_ON_DEVICE) "The AI couldn’t write hints this time. Try again, or write them yourself."
+                suggestError = if (e is TimeoutCancellationException || ctx.isOnline() || mode == InferenceMode.ONLY_ON_DEVICE)
+                    "The AI couldn’t write hints this time. Try again, or write them yourself."
                 else "You’re offline, so the AI can’t help right now. You can write the hints yourself."
             } finally {
+                work.cancel()
                 suggesting = false
             }
         }
     }
 
     ScreenFrame(
-        onBack = onDone, title = "Add a photo",
+        onBack = onDone, title = if (item == null) "Add a photo" else "Change “${item.name}”",
         actions = {
-            BigButton("Save", {
-                val bmp = photo ?: return@BigButton
+            BigButton(if (item == null) "Save" else "Save changes", {
                 val k = kind ?: return@BigButton
+                val bmp = photo
+                val kept = item?.photo?.takeIf { !photoChanged && it.isNotEmpty() }
+                if (kept == null && bmp == null) return@BigButton
                 scope.launch {
-                    val url = withContext(Dispatchers.Default) { bmp.toJpegDataUrl() }
-                    Store.addItem(profile.circleId, profile, name, k, if (MyWords.hasRoom(k)) room else "", filled.map { it.text }, url, hintSource)
+                    val url = kept ?: withContext(Dispatchers.Default) { bmp!!.toJpegDataUrl() }
+                    val rm = if (MyWords.hasRoom(k)) room else ""
+                    val hs = filled.map { it.text }
+                    if (item == null) Store.addItem(profile.circleId, profile, name, k, rm, hs, url, hintSource)
+                    else Store.updateItem(profile.circleId, profile, item, name, k, rm, hs, url, hintSource)
                     onDone()
                 }
             }, Kind.PRIMARY, icon = Icons.Rounded.Check, enabled = ready)
@@ -260,6 +296,8 @@ private fun AddItem(onDone: () -> Unit) {
             val img = remember(b) { b.asImageBitmap() }
             Image(img, "The photo", Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(24.dp)),
                 contentScale = ContentScale.Crop)
+        } else if (!item?.photo.isNullOrEmpty()) {
+            AssetImage(item!!.photo, Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(24.dp)), 1024)
         } else {
             Surface(shape = RoundedCornerShape(24.dp), color = cs.surfaceContainerLow, border = paperEdge(),
                 modifier = Modifier.fillMaxWidth().aspectRatio(1.6f)) {
@@ -272,7 +310,7 @@ private fun AddItem(onDone: () -> Unit) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigButton(if (b == null) "Camera" else "Retake", ::openCamera,
+            BigButton(if (!hasPhoto) "Camera" else "Retake", ::openCamera,
                 icon = Icons.Rounded.PhotoCamera, modifier = Modifier.weight(1f))
             BigButton("Choose", { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 icon = Icons.Rounded.PhotoLibrary, modifier = Modifier.weight(1f))
@@ -285,7 +323,7 @@ private fun AddItem(onDone: () -> Unit) {
         OutlinedTextField(
             name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
             placeholder = { Text("For example: Sarah, or kettle") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             textStyle = MaterialTheme.typography.titleLarge,
         )
 
@@ -311,7 +349,7 @@ private fun AddItem(onDone: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            if (suggesting) Thinking("Writing hints…")
+            if (suggesting) SuggestThinking()
             else BigButton(if (filled.isEmpty()) "Suggest hints" else "Suggest 3 more", ::suggest, icon = Icons.Rounded.AutoAwesome,
                 enabled = plan != null && name.isNotBlank() && kind != null && filled.size < HintPick.MAX_HINTS)
             if (name.isBlank() || kind == null) Muted("Add the name and what it is first.", Modifier.padding(top = 6.dp))
@@ -328,11 +366,12 @@ private fun AddItem(onDone: () -> Unit) {
         Muted("Leave the name out. The app adds the first sound itself. Each time, two of these are used, the ones seen longest ago.")
         rows.forEachIndexed { n, row ->
             HintField(
-                n + 1, row, MyWords.hintLeaks(name, row.text), name, focusKey == row.key,
+                n + 1, row, MyWords.hintLeaks(name, row.text), name, focusKey == row.key, isLast = n == rows.lastIndex,
                 example = if (n == 0) { if (kind == "person") "For example: She is your wife." else "For example: You boil water in it." }
                 else if (n == 1) { if (kind == "person") "For example: She has curly grey hair." else "For example: It is silver with a black handle." } else "",
                 onFocused = { focusKey = null },
                 onRemove = { rows = rows.filter { it.key != row.key } },
+                onMove = if (rows.size > 1) { delta -> rows = HintPick.move(rows, rows.indexOfFirst { it.key == row.key }, delta) } else null,
             ) { t -> rows = rows.map { if (it.key == row.key) it.copy(text = t) else it } }
         }
         BigButton("Add a hint", {
@@ -349,8 +388,44 @@ private fun AddItem(onDone: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         }
+
+        if (item != null) {
+            Spacer(Modifier.height(8.dp))
+            BigButton("Remove from My words", { confirmRemove = true }, Kind.QUIET, icon = Icons.Rounded.DeleteOutline)
+        }
+    }
+
+    if (confirmRemove && item != null) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            text = { Text("Remove “${item.name}” from My words? It goes for everyone in the family group.", style = MaterialTheme.typography.bodyLarge) },
+            confirmButton = { TextButton({ Store.deleteItem(profile.circleId, item.id); confirmRemove = false; onDone() }) { Text("Remove") } },
+            dismissButton = { TextButton({ confirmRemove = false }) { Text("Keep it") } },
+        )
     }
 }
+
+private const val SUGGEST_TIMEOUT_MS = 25_000L
+
+/** Inline and calm: the card stays put while the AI writes, and TalkBack hears it once. */
+@Composable
+private fun SuggestThinking() {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = cs.onSecondaryContainer)
+        Spacer(Modifier.width(14.dp))
+        Text("Thinking… writing hints", style = MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer)
+    }
+}
+
+/** A saved photo ("data:image/jpeg;base64,…") back into a bitmap, or null if it can't be read. */
+private fun decodeDataUrl(url: String): Bitmap? = runCatching {
+    val bytes = android.util.Base64.decode(url.substringAfter("base64,", ""), android.util.Base64.DEFAULT)
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+}.getOrNull()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -376,18 +451,24 @@ private data class HintRow(val key: Int, val text: String = "")
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun HintField(
-    number: Int, row: HintRow, leaks: Boolean, name: String, wantFocus: Boolean, example: String,
-    onFocused: () -> Unit, onRemove: () -> Unit, onChange: (String) -> Unit,
+    number: Int, row: HintRow, leaks: Boolean, name: String, wantFocus: Boolean, isLast: Boolean, example: String,
+    onFocused: () -> Unit, onRemove: () -> Unit, onMove: ((Int) -> Unit)?, onChange: (String) -> Unit,
 ) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val visible = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     // A new row gets the cursor, and the keyboard never hides the row being typed in.
     LaunchedEffect(wantFocus) { if (wantFocus) { focus.requestFocus(); onFocused() } }
+    var focused by remember { mutableStateOf(false) }
+    // Keep the whole row (and its warning) above the keyboard and the Save bar while it grows.
+    LaunchedEffect(focused, leaks, row.text.length / 24) {
+        if (focused) { kotlinx.coroutines.delay(if (row.text.isEmpty()) 300 else 120); visible.bringIntoView() }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
     OutlinedTextField(
-        row.text, { onChange(it.take(HintPick.MAX_LEN)) },
-        Modifier.fillMaxWidth().focusRequester(focus).bringIntoViewRequester(visible)
-            .onFocusChanged { if (it.isFocused) scope.launch { kotlinx.coroutines.delay(300); visible.bringIntoView() } },
+        row.text, { onChange(it.replace('\n', ' ').take(HintPick.MAX_LEN)) },
+        Modifier.weight(1f).focusRequester(focus).bringIntoViewRequester(visible)
+            .onFocusChanged { focused = it.isFocused },
         label = { Text("Hint $number") },
         placeholder = if (example.isNotEmpty()) { { Text(example) } } else null,
         isError = leaks,
@@ -400,6 +481,19 @@ private fun HintField(
                 Text("This gives the name away. Describe it without saying “${name.trim()}”.")
             }
         } } else null,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences,
+            imeAction = if (isLast) ImeAction.Done else ImeAction.Next),
     )
+    // Move up / down so the best hint can go first. Kept at the edges (disabled) so rows don't jump.
+    if (onMove != null) {
+        Column(Modifier.padding(start = 4.dp)) {
+            IconButton({ onMove(-1) }, Modifier.size(48.dp), enabled = number > 1) {
+                Icon(Icons.Rounded.KeyboardArrowUp, "Move hint $number up")
+            }
+            IconButton({ onMove(1) }, Modifier.size(48.dp), enabled = !isLast) {
+                Icon(Icons.Rounded.KeyboardArrowDown, "Move hint $number down")
+            }
+        }
+    }
+    }
 }

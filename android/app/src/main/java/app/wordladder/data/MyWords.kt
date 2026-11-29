@@ -17,6 +17,8 @@ data class MyItem(
     /** Small JPEG as a data: URL. */
     val photo: String,
     val addedByName: String,
+    /** uid of whoever saved it last (the rules only let that person write it as theirs). */
+    val addedBy: String = "",
 ) {
     /** The ladder for this time: two hints, the ones shown longest ago first (see [HintPick]). */
     fun ladder(circleId: String, rnd: kotlin.random.Random = kotlin.random.Random): LadderData =

@@ -67,4 +67,22 @@ class HintPickTest {
         assertEquals(listOf("x", "y", "z"), HintPick.merge(listOf("x", " y ", "", "z"), "old", "old2"))
         assertEquals(emptyList<String>(), HintPick.merge(emptyList<String>(), "old", "old2"))
     }
+
+    @Test fun cleanTrimsCapsAndDropsBlanks() {
+        val long = "a".repeat(200)
+        val out = HintPick.clean(listOf("  one  ", "", "   ", "two\nlines", long) + List(30) { "h$it" })
+        assertEquals("one", out[0])
+        assertEquals("two lines", out[1])
+        assertEquals(HintPick.MAX_LEN, out[2].length)
+        assertEquals(HintPick.MAX_HINTS, out.size)
+    }
+
+    @Test fun moveUpDownAndEdges() {
+        val l = listOf("a", "b", "c")
+        assertEquals(listOf("b", "a", "c"), HintPick.move(l, 1, -1))
+        assertEquals(listOf("a", "c", "b"), HintPick.move(l, 1, 1))
+        assertEquals(l, HintPick.move(l, 0, -1))
+        assertEquals(l, HintPick.move(l, 2, 1))
+        assertEquals(l, HintPick.move(l, 5, -1))
+    }
 }
