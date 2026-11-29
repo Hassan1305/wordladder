@@ -100,7 +100,7 @@ export function Practice({ onBack }: { onBack: () => void }) {
     <section className="screen">
       <header className="bar">
         <button className="quiet" onClick={onBack}><Icon name="back" size={22} /> Home</button>
-        <SourceBadge source="in_cloud" />
+        <SourceBadge source={card?.itemId && mine.has(card.itemId) && !finished ? 'family' : 'in_cloud'} />
       </header>
 
       {busy && <p className="cue cue-prompt thinking">{busy}</p>}

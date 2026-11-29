@@ -13,6 +13,7 @@ export function Home({ go }: { go: (s: Screen) => void }) {
   const { profile, setPrefs } = useProfile();
   const [model, setModel] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [askStartOver, setAskStartOver] = useState(false);
   const [today, setToday] = useState<number | null>(null);
   const [wins, setWins] = useState<number | null>(null);
 
@@ -38,13 +39,6 @@ export function Home({ go }: { go: (s: Screen) => void }) {
     }
   };
 
-  const confirmStartOver = () => {
-    const msg =
-      profile.role === 'demo'
-        ? 'Leave the demo and start again from the first screen?'
-        : 'Start over? This device will forget this account and its history.';
-    if (confirm(msg)) void startOver();
-  };
 
   const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   const hour = new Date().getHours();
@@ -70,34 +64,34 @@ export function Home({ go }: { go: (s: Screen) => void }) {
 
       {showSettings ? (
         <div className="settings">
-          <label>
+          <label className="check">
             <input type="checkbox" checked={p.leftHanded} onChange={(e) => setPrefs({ ...p, leftHanded: e.target.checked })} />
-            Left-hand layout
+            <span>Left-hand layout</span>
           </label>
-          <label>
+          <label className="check">
             <input type="checkbox" checked={p.speakHints} onChange={(e) => setPrefs({ ...p, speakHints: e.target.checked })} />
-            Read hints aloud
+            <span>Read hints aloud</span>
           </label>
-          <label>
+          <label className="check">
             <input type="checkbox" checked={p.skipHints} onChange={(e) => setPrefs({ ...p, skipHints: e.target.checked })} />
-            Skip hints, show the word straight away
+            <span>Skip hints, show the word straight away</span>
             <small className="muted">Scan and Describe it open with the word already shown. Practice still gives hints.</small>
           </label>
-          <label>
+          <label className="check">
             <input
               type="checkbox"
               checked={p.cloudPhotoOptIn}
               onChange={(e) => setPrefs({ ...p, cloudPhotoOptIn: e.target.checked })}
             />
-            Allow photos to go to the cloud when this device can’t read them
+            <span>Allow photos to go to the cloud when this device can’t read them</span>
           </label>
-          <label>
+          <label className="check">
             <input
               type="checkbox"
               checked={p.showSourceBadge}
               onChange={(e) => setPrefs({ ...p, showSourceBadge: e.target.checked })}
             />
-            Show where the AI ran (on device / cloud)
+            <span>Show where the AI ran (on device / cloud)</span>
           </label>
           <label>
             Hint order
@@ -114,9 +108,25 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             <Icon name="phone" size={20} /> {hasOnDevice ? 'Prepare on-device model' : 'On-device AI not supported in this browser'}
           </button>
           {model && <p className="muted">{model}</p>}
-          <button className="quiet" onClick={confirmStartOver}>
-            <Icon name="undo" size={20} /> {profile.role === 'demo' ? 'Leave the demo' : 'Start over'}
-          </button>
+          {askStartOver ? (
+            <div className="confirm" role="group" aria-labelledby="confirm-start-over">
+              <p id="confirm-start-over" className="muted">
+                {profile.role === 'demo'
+                  ? 'Leave the demo and start again from the first screen?'
+                  : 'Start over? This device will forget this account and its history.'}
+              </p>
+              <div className="row">
+                <button autoFocus onClick={() => setAskStartOver(false)}>Stay</button>
+                <button className="primary" onClick={() => void startOver()}>
+                  {profile.role === 'demo' ? 'Leave' : 'Start over'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button className="quiet" onClick={() => setAskStartOver(true)}>
+              <Icon name="undo" size={20} /> {profile.role === 'demo' ? 'Leave the demo' : 'Start over'}
+            </button>
+          )}
         </div>
       ) : (
         <>

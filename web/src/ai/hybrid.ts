@@ -158,22 +158,57 @@ export interface ItemHintRequest {
   /** Only for people, and only when the person allowed cloud photos: the AI needs the picture. */
   photo?: Blob;
   mode: Mode;
+  /** Give up on one attempt after this long (default 25 s), so the editor never stays on "Thinking…". */
+  timeoutMs?: number;
+  /** Called when the on-device attempt took too long and the cloud is being tried instead. */
+  onCloudFallback?: () => void;
+}
+
+export const SUGGEST_TIMEOUT_MS = 25_000;
+
+class TimedOut extends Error {}
+
+/** Runs `run` with an abort signal; rejects with TimedOut after `ms` even if the model ignores the signal. */
+function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      ctl.abort();
+      reject(new TimedOut('timed out'));
+    }, ms);
+  });
+  return Promise.race([run(ctl.signal), timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
  * "Suggest 3 more" for a family item: new hints that differ from the existing ones.
  * Anything that gives the name away, or repeats a hint, is dropped. The family edits
- * the result before saving.
+ * the result before saving. On-device first for things: if that takes too long, the
+ * cloud model is tried (the same fallback PREFER_ON_DEVICE already allows), else it fails.
  */
 export async function suggestItemHints(req: ItemHintRequest): Promise<Sourced<string[]>> {
-  const model = hybridModel(req.mode, itemHintsSchema, !!req.photo);
+  const ms = req.timeoutMs ?? SUGGEST_TIMEOUT_MS;
+  const run = (mode: Mode) => withTimeout((signal) => askItemHints(req, mode, signal), ms);
+  if (req.mode !== InferenceMode.PREFER_ON_DEVICE) return run(req.mode);
+  try {
+    return await run(req.mode);
+  } catch (e) {
+    if (!(e instanceof TimedOut) || navigator.onLine === false) throw e;
+    req.onCloudFallback?.();
+    return run(InferenceMode.ONLY_IN_CLOUD);
+  }
+}
+
+async function askItemHints(req: ItemHintRequest, mode: Mode, signal: AbortSignal): Promise<Sourced<string[]>> {
+  const model = hybridModel(mode, itemHintsSchema, !!req.photo);
   const known = req.existing.length ? `Hints already written (do not repeat them):\n- ${req.existing.join('\n- ')}\n` : '';
   const prompt = `You help a family write gentle word-finding hints for a person with aphasia.
 The word is "${req.name}" (${req.kind === 'person' ? 'a person they know' : req.kind}).${req.photo ? ' A photo of it is attached.' : ''}
 ${known}Write 3 NEW hints that each describe it differently (what it is for, where it is, what it looks like, who it is, a memory).
 Rules: one short plain sentence each, max 10 words, warm adult language. NEVER include the word "${req.name}" or any part of it.`;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await model.generateContent(req.photo ? [prompt, await fileToPart(req.photo)] : prompt);
+  for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
+    const res = await model.generateContent(req.photo ? [prompt, await fileToPart(req.photo)] : prompt, { signal });
     const data = safeParse<{ hints?: unknown }>(res.response.text());
     const seen = new Set(req.existing.map((h) => h.trim().toLowerCase()));
     const hints = (Array.isArray(data?.hints) ? (data.hints as unknown[]) : [])

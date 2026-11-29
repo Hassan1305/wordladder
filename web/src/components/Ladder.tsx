@@ -33,6 +33,7 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt, skipHints }: Props) 
   const cues: LadderStep[] =
     ladder.steps ?? cueOrder.filter((k) => ladder.cues[k]).map((k) => ({ kind: k, text: ladder.cues[k] }));
   const revealed = result !== null;
+  const [skipped] = useState(!!skipHints);
   const aloud = useProfile().profile?.prefs.speakHints ?? true;
 
   useEffect(() => {
@@ -134,9 +135,19 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt, skipHints }: Props) 
             </div>
           </>
         ) : (
-          <button className="primary" onClick={() => onDone(result.level, result.found)}>
-            <Icon name="check" /> Done
-          </button>
+          <>
+            <button className="primary" onClick={() => onDone(result.level, result.found)}>
+              <Icon name="check" /> Done
+            </button>
+            {/* Opened already revealed (skip hints): the guess may be wrong, so it can still be undone. */}
+            {skipped && onNotIt && (
+              <div className="row quiet-row">
+                <button className="quiet" onClick={onNotIt}>
+                  <Icon name="undo" size={20} /> That’s not it
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

@@ -135,6 +135,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   padding: 14px 16px; min-height: 0; border-radius: 22px; background: var(--surface); border: 1px solid var(--line);
   font-weight: 400; font-size: 1.12rem; line-height: 1.35;
 }
+.hint { flex-wrap: nowrap; }
+/* Long family hints wrap beside the icon instead of pushing it onto its own line. */
+.hint > span:not(.speak) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .hint .lab { display: block; font-size: 0.68rem; color: var(--muted); letter-spacing: 0.04em; }
 .hint .txt { font-family: var(--serif); }
 .hint.newest { border: 2px solid var(--ink); }
@@ -167,7 +170,11 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
 .settings { display: flex; flex-direction: column; gap: 12px; padding: 18px; font-size: 0.9rem; }
 .settings label { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.settings input[type='checkbox'] { width: 26px; height: 26px; accent-color: var(--ink); }
+.settings input[type='checkbox'] { width: 26px; height: 26px; margin: 0; accent-color: var(--ink); }
+/* Checkbox rows: box in its own column, the label (and any note) wraps beside it, never below it. */
+.settings label.check { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: center; min-height: 44px; cursor: pointer; }
+.settings label.check > span, .settings label.check > small { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.settings label.check > small { padding-left: 0; }
 .settings select, .field { font: inherit; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 
 .wins { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -232,11 +239,28 @@ button.choice { justify-content: flex-start; font-size: 1.1rem; text-transform: 
 .hint-list legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
 .hint-row { display: flex; align-items: flex-start; gap: 8px; }
 .hint-input { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.hint-input input { font: inherit; font-size: 1.1rem; padding: 14px; min-height: 56px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: inherit; width: 100%; }
-.hint-input input[aria-invalid='true'] { border-color: var(--warn); }
+.hint-rows { display: flex; flex-direction: column; gap: 10px; }
+/* Textarea so long hints wrap instead of scrolling sideways; grows with its text where supported. */
+.hint-input textarea {
+  font: inherit; font-size: 1.1rem; line-height: 1.35; padding: 14px; min-height: 92px; border-radius: 16px;
+  border: 1px solid var(--line); background: var(--surface); color: inherit; width: 100%; resize: none;
+  overflow-wrap: anywhere; field-sizing: content; scroll-margin: 96px 0 140px;
+}
+.hint-input textarea::placeholder { color: var(--muted); opacity: 1; }
+.hint-input textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.hint-input textarea[aria-invalid='true'] { border-color: var(--warn); }
+.hint-input .warn { overflow-wrap: anywhere; }
+.hint-move { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.hint-move .round-x { width: 44px; min-height: 44px; }
 .hint-input small { font-weight: 400; }
-.round-x { flex: none; width: 56px; min-height: 56px; padding: 0; border-radius: 999px; background: transparent; color: var(--muted); }
-.hint-tools button { min-height: 52px; padding: 8px 14px; font-size: 0.95rem; }
+.round-x { flex: none; width: 48px; min-height: 56px; padding: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+.round-x:not(:disabled):hover { background: var(--container); color: var(--ink); }
+.round-x:disabled { opacity: 0.3; }
+.confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); }
+.confirm .muted { font-size: 0.95rem; color: var(--ink); }
+.badge-family { background: var(--accent-bg); color: var(--ink); }
+.hint-tools { flex-wrap: wrap; }
+.hint-tools button { min-height: 52px; padding: 8px 14px; font-size: 0.95rem; flex: 1 1 140px; flex-wrap: nowrap; }
 .quiet-row { justify-content: center; gap: 4px; flex-wrap: wrap; }
 .quiet-row > * { flex: 0 1 auto; }
 .settings label small { flex-basis: 100%; padding-left: 36px; font-size: 0.75rem; }

@@ -31,7 +31,7 @@ type Phase =
   | { k: 'room' }
   | { k: 'kind'; room: string }
   | { k: 'pick'; room: string; kind: string }
-  | { k: 'ladder'; ladder: LadderData; room: string; kind: string; pic?: string }
+  | { k: 'ladder'; ladder: LadderData; room: string; kind: string; pic?: string; family?: boolean }
   | { k: 'saved'; word: string; found: boolean };
 
 /**
@@ -52,7 +52,7 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
   const pick = (word: string, room: string, kind: string) =>
     setPhase({ k: 'ladder', ladder: libraryLadder(word) ?? templateLadder(word), room, kind, pic: libraryImage(word) });
   const pickMine = (i: MyItem, room: string, kind: string) =>
-    setPhase({ k: 'ladder', ladder: itemLadder(i, profile?.circleId), room, kind, pic: i.photo });
+    setPhase({ k: 'ladder', ladder: itemLadder(i, profile?.circleId), room, kind, pic: i.photo, family: true });
 
   const done = (level: number, found: boolean) => {
     if (phase.k !== 'ladder' || !profile) return;
@@ -79,7 +79,7 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
     <section className="screen">
       <header className="bar">
         <button className="quiet" onClick={back}><Icon name="back" size={22} /> Back</button>
-        {phase.k === 'ladder' && <SourceBadge source="template" />}
+        {phase.k === 'ladder' && <SourceBadge source={phase.family ? 'family' : 'template'} />}
       </header>
 
       {phase.k === 'room' && (
