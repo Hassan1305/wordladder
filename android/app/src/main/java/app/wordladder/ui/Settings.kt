@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -65,6 +66,9 @@ fun SettingsScreen() {
         Eyebrow("Hints")
         Card(Modifier.fillMaxWidth(), padding = 0.dp) {
             Toggle(Icons.AutoMirrored.Rounded.VolumeUp, "Read hints aloud", null, p.speakHints) { app.setPrefs(p.copy(speakHints = it)) }
+            HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = cs.outlineVariant)
+            Toggle(Icons.Rounded.Visibility, "Skip hints, show the word straight away",
+                "Photos and Describe it open with the word. Practice still gives hints.", p.skipHints) { app.setPrefs(p.copy(skipHints = it)) }
             HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = cs.outlineVariant)
             Column(Modifier.padding(18.dp)) {
                 Text("Hint order", style = MaterialTheme.typography.titleMedium)

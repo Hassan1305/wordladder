@@ -177,7 +177,7 @@ fun StuckScreen() {
 
 
     val p = phase
-    val ladderState = (p as? StuckPhase.Ladder)?.let { rememberLadder(it.ladder, profile.prefs.cueOrder) }
+    val ladderState = (p as? StuckPhase.Ladder)?.let { rememberLadder(it.ladder, profile.prefs.cueOrder, profile.prefs.skipHints) }
     val openPicker = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     val home = { app.screen = Screen.HOME }
 

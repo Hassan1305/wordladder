@@ -44,7 +44,9 @@ import app.wordladder.Fb
 import app.wordladder.ai.Hybrid
 import app.wordladder.audio.Speech
 import app.wordladder.data.DeckCard
+import app.wordladder.data.HintHistory
 import app.wordladder.data.Moment
+import app.wordladder.data.MyItem
 import app.wordladder.data.MomentSource
 import app.wordladder.data.Source
 import app.wordladder.data.StuckWord
@@ -94,7 +96,11 @@ fun PracticeScreen() {
         }
     }
 
-    fun restart() { i = 0; found = 0; finished = false }
+    // "My words" cards pick their hints again each time, so repeating practice varies.
+    var pass by remember { mutableIntStateOf(0) }
+    var myItems by remember { mutableStateOf<List<MyItem>>(emptyList()) }
+    LaunchedEffect(profile.circleId) { myItems = Store.loadItems(profile.circleId) }
+    fun restart() { i = 0; found = 0; finished = false; pass++ }
 
     fun build() = scope.launch {
         error = null
@@ -104,7 +110,7 @@ fun PracticeScreen() {
             val out = todayWords.mapIndexed { n, w ->
                 busy = "Making a card for word ${n + 1} of ${todayWords.size}…"
                 val own = mine[w.word.trim().lowercase()]
-                if (own != null) DeckCard(own.name, own.ladder, "item:${own.id}")
+                if (own != null) DeckCard(own.name, own.ladder(profile.circleId), "item:${own.id}")
                 else {
                     val (ladder, _) = Hybrid.buildLadder(w.word, InferenceMode.PREFER_IN_CLOUD)
                     DeckCard(w.word, ladder, Library.imagePath(w.word)?.let { "/$it" }, Library.voicePath(w.word)?.let { "/$it" })
@@ -127,7 +133,13 @@ fun PracticeScreen() {
     // Today's new words come first; an older deck plays only if they ask for it.
     val card = if (canBuild && !playOld) null else list?.getOrNull(i)
     val buildLabel = "Make practice cards"
-    val ladderState = if (card != null && !finished) rememberLadder(card.ladder, profile.prefs.cueOrder) else null
+    val itemId = card?.imageUrl?.takeIf { it.startsWith("item:") }?.removePrefix("item:")
+    val ladder = remember(card, i, pass, myItems) {
+        itemId?.let { id -> myItems.firstOrNull { it.id == id }?.ladder(profile.circleId) } ?: card?.ladder
+    }
+    // Practice is about finding the word, so it ignores the "skip hints" setting.
+    val ladderState = if (card != null && ladder != null && !finished) rememberLadder(ladder, profile.prefs.cueOrder, false,
+        itemId?.let { id -> { text: String -> HintHistory.markShown(profile.circleId, id, text) } }) else null
 
     ScreenFrame(
         onBack = { Speech.stop(); app.screen = Screen.HOME },

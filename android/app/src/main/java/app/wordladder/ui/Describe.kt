@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.wordladder.ai.Validate
+import app.wordladder.data.HintHistory
 import app.wordladder.data.LadderData
 import app.wordladder.data.Moment
 import app.wordladder.data.MyItem
@@ -54,7 +55,8 @@ private sealed interface DescPhase {
     data class Kind(val room: String) : DescPhase
     data class Pick(val room: String, val kind: String) : DescPhase
     data class Ladder(val ladder: LadderData, val room: String, val kind: String, val pic: String?,
-                      val source: Source = Source.TEMPLATE) : DescPhase
+                      val source: Source = Source.TEMPLATE,
+                      val itemId: String? = null) : DescPhase
     data class Saved(val word: String, val found: Boolean) : DescPhase
 }
 
@@ -80,11 +82,16 @@ fun DescribeScreen() {
         phase = DescPhase.Ladder(Library.ladder(word) ?: Validate.templateLadder(word), room, kind, Library.imagePath(word))
     }
     fun pickMine(item: MyItem, room: String, kind: String) {
-        phase = DescPhase.Ladder(item.ladder, room, kind, item.photo, item.source)
+        phase = DescPhase.Ladder(item.ladder(profile.circleId), room, kind, item.photo, item.source, item.id)
     }
 
     val p = phase
-    val ladderState = (p as? DescPhase.Ladder)?.let { rememberLadder(it.ladder, profile.prefs.cueOrder) }
+    val ladderState = (p as? DescPhase.Ladder)?.let {
+        // A family item rotates its hints: remember which one was shown (see HintPick).
+        val own = it.itemId
+        rememberLadder(it.ladder, profile.prefs.cueOrder, profile.prefs.skipHints,
+            if (own == null) null else { text -> HintHistory.markShown(profile.circleId, own, text) })
+    }
     val progress = when (p) {
         DescPhase.Room -> 0.25f
         is DescPhase.Kind -> 0.5f

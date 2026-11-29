@@ -62,10 +62,16 @@ private val CUE_LABEL = mapOf(CueKind.USE to "What it’s for", CueKind.CATEGORY
     CueKind.FIRST_SOUND to "First sound")
 
 /** Ladder progress shared with the screen, so its buttons can sit in the thumb zone. */
-class LadderState(val ladder: LadderData, order: List<CueKind>) {
+class LadderState(
+    val ladder: LadderData, order: List<CueKind>,
+    /** Opens already revealed (recorded as shown, not found), for the "skip hints" setting. */
+    val skipped: Boolean = false,
+    /** Called with a cue's text when it is displayed (used to rotate a family item's hints). */
+    val onCueShown: ((String) -> Unit)? = null,
+) {
     val cues = order.filter { ladder.cues[it].isNotBlank() }
     var step by mutableIntStateOf(0)
-    var result by mutableStateOf<Pair<Int, Boolean>?>(null) // level, found
+    var result by mutableStateOf<Pair<Int, Boolean>?>(if (skipped) 4 to false else null) // level, found
     val revealed get() = result != null
     val canHint get() = step < cues.size
 
@@ -95,6 +101,7 @@ fun Rungs(total: Int, filled: Int, done: Boolean, modifier: Modifier = Modifier)
 @Composable
 fun LadderView(s: LadderState, speakHints: Boolean, pic: String? = null) {
     LaunchedEffect(s.step) {
+        if (s.step > 0 && !s.revealed) s.onCueShown?.invoke(s.ladder.cues[s.cues[s.step - 1]])
         if (speakHints && s.step > 0 && !s.revealed) Speech.speak(s.ladder.cues[s.cues[s.step - 1]])
     }
     LaunchedEffect(s.revealed) {
@@ -197,14 +204,19 @@ fun LadderActions(s: LadderState, onDone: (level: Int, found: Boolean) -> Unit, 
             else BigButton("Show word", { s.finish(false) }, icon = Icons.Rounded.Visibility, modifier = Modifier.weight(1f))
             if (!left) got()
         }
+        // One tap, no penalty. When "Show word" is already the main button, don't offer it twice.
+        if (s.canHint) BigButton("Show me the word", { s.finish(false) }, Kind.QUIET, icon = Icons.Rounded.Visibility)
         if (onNotIt != null) BigButton("That’s not it", onNotIt, Kind.QUIET, icon = Icons.AutoMirrored.Rounded.Undo)
     } else {
         BigButton("Done", { Speech.stop(); onDone(r.first, r.second) }, Kind.PRIMARY, icon = Icons.Rounded.Check)
+        // With "skip hints" the word is already up; they can still say it was the wrong guess.
+        if (s.skipped && onNotIt != null) BigButton("That’s not it", onNotIt, Kind.QUIET, icon = Icons.AutoMirrored.Rounded.Undo)
     }
 }
 
 @Composable
-fun rememberLadder(ladder: LadderData, order: List<CueKind>) = remember(ladder) { LadderState(ladder, order) }
+fun rememberLadder(ladder: LadderData, order: List<CueKind>, skip: Boolean = false, onCueShown: ((String) -> Unit)? = null) =
+    remember(ladder) { LadderState(ladder, order, skip, onCueShown) }
 
 /** End of a word: a pop, the word, and what happens next. */
 @Composable
