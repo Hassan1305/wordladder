@@ -60,7 +60,7 @@ h2 { font-size: 1.75rem; line-height: 1.2; margin: 4px 0 0; }
 .eyebrow { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0; }
 
 /* Controls live in the bottom part of the screen for one-thumb use. */
-.actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; }
+.actions { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; position: sticky; bottom: 0; background: var(--bg); padding-top: 10px; }
 
 /* Buttons: pills. Primary is solid ink, default is a soft paper container. */
 button, .button {
@@ -145,7 +145,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .reveal-top { display: flex; align-items: center; justify-content: space-between; }
 .reveal-card .pic { width: 84px; height: 84px; border-radius: 20px; }
 .round { width: 56px; height: 56px; min-height: 0; padding: 0; border-radius: 999px; background: var(--ink); color: var(--primary-ink); }
-.sentence { justify-content: flex-start; padding: 14px 16px; min-height: 0; font-size: 1.02rem; font-weight: 400; text-align: left; border-radius: 20px; }
+.sentence { justify-content: flex-start; flex-wrap: nowrap; padding: 14px 16px; min-height: 0; font-size: 1.02rem; font-weight: 400; text-align: left; border-radius: 20px; }
 .sentence .icon { color: var(--ink); }
 .sentence.alt { font-size: 0.95rem; }
 

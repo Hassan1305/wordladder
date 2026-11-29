@@ -249,7 +249,8 @@ export async function loadLatestDeck(circleId: string) {
 export async function saveDeck(circleId: string, cards: DeckCard[], date = todayKey()) {
   await setDoc(doc(db, 'circles', circleId, 'decks', date), {
     status: 'ready',
-    cards,
+    // Firestore rejects undefined fields: a card without a picture or voice simply omits them.
+    cards: cards.map((c) => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined))),
     createdAt: serverTimestamp(),
   });
 }
