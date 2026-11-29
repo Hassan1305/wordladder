@@ -73,12 +73,7 @@ private fun Failed() {
     val online = LocalContext.current.isOnline()
     ScreenFrame(actions = { BigButton("Try again", { app.start() }, Kind.PRIMARY, icon = androidx.compose.material.icons.Icons.Rounded.Refresh) }) {
         androidx.compose.foundation.layout.Spacer(Modifier.size(48.dp))
-        Centered {
-            IconTile(
-                if (online) androidx.compose.material.icons.Icons.Rounded.CloudOff else androidx.compose.material.icons.Icons.Rounded.WifiOff,
-                MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, 112.dp,
-            )
-        }
+        HeroIcon(if (online) androidx.compose.material.icons.Icons.Rounded.CloudOff else androidx.compose.material.icons.Icons.Rounded.WifiOff)
         androidx.compose.material3.Text("That didn’t load this time", style = MaterialTheme.typography.headlineMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Muted(if (online) "Please try again in a moment." else "You seem to be offline. Connect once to set up WordLadder.",

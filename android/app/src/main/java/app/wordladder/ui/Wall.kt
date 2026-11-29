@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -110,12 +109,9 @@ private fun WinRow(w: Win, mine: Boolean, onHeart: () -> Unit) {
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(w.word.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.TrendingDown, null, Modifier.size(18.dp), tint = cs.primary)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Now: ${hints(w.latestCueLevel)}", style = MaterialTheme.typography.titleSmall, color = cs.primary)
-                }
-                Muted("Before: ${hints(w.firstCueLevel)}")
+                // Before → now, on one line: the progress is the point of this screen.
+                Text("${hints(w.firstCueLevel).replaceFirstChar { it.uppercase() }} → ${hints(w.latestCueLevel)}",
+                    style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
             }
             Spacer(Modifier.width(8.dp))
             Surface(

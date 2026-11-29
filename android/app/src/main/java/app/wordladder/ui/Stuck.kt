@@ -189,7 +189,7 @@ fun StuckScreen() {
             BigButton("Choose a photo instead", openPicker, icon = Icons.Rounded.PhotoLibrary)
         }) {
             Spacer(Modifier.height(32.dp))
-            Centered { IconTile(Icons.Rounded.PhotoCamera, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, 112.dp) }
+            HeroIcon(Icons.Rounded.PhotoCamera)
             Text("Show me the thing", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth())
             Muted("WordLadder needs the camera to see it. It only looks when you press the button.", center = true,

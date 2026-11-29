@@ -331,7 +331,8 @@ private fun Chips(options: List<String>, selected: String?, label: (String) -> S
                 selected = o == selected, onClick = { onPick(o) },
                 label = { Text(label(o), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 10.dp)) },
                 leadingIcon = if (o == selected) { { Icon(Icons.Rounded.Check, null) } } else null,
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primaryContainer),
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary,
+                    selectedLeadingIconColor = cs.onPrimary, containerColor = cs.surfaceContainerLow),
                 shape = RoundedCornerShape(14.dp),
             )
         }

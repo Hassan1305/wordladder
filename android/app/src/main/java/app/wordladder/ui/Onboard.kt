@@ -144,9 +144,9 @@ fun OnboardScreen(uid: String) {
             }) {
                 Question("Who will use WordLadder on this phone?")
                 OptionCard("I have trouble finding words", { family = false }, "After a stroke or brain injury, for example",
-                    selected = family == false, leading = { IconTile(Icons.Rounded.RecordVoiceOver, cs().primaryContainer, cs().primary) })
+                    selected = family == false, leading = { LeadIcon(Icons.Rounded.RecordVoiceOver) })
                 OptionCard("I’m family or a friend", { family = true }, "Join someone’s circle with their code",
-                    selected = family == true, leading = { IconTile(Icons.Rounded.Group, cs().secondaryContainer, cs().onSecondaryContainer) })
+                    selected = family == true, leading = { LeadIcon(Icons.Rounded.Group) })
             }
 
             Step.HOW -> ScreenFrame(onBack, progress = progress, actions = {
@@ -163,9 +163,9 @@ fun OnboardScreen(uid: String) {
                 Question("Should I read the hints out loud?")
                 OptionCard("Yes, read them to me", { speak = true; Speech.speak("You boil water in it.") },
                     "You can always tap a hint to hear it", selected = speak,
-                    leading = { IconTile(Icons.AutoMirrored.Rounded.VolumeUp, cs().primaryContainer, cs().primary) })
+                    leading = { LeadIcon(Icons.AutoMirrored.Rounded.VolumeUp) })
                 OptionCard("No, I’ll read them", { speak = false; Speech.stop() }, selected = !speak,
-                    leading = { IconTile(Icons.AutoMirrored.Rounded.VolumeOff, cs().surfaceVariant, cs().onSurfaceVariant) })
+                    leading = { LeadIcon(Icons.AutoMirrored.Rounded.VolumeOff) })
             }
 
             Step.PHOTOS -> ScreenFrame(onBack, progress = progress, actions = {
@@ -177,9 +177,9 @@ fun OnboardScreen(uid: String) {
                     else "This phone can’t recognise photos by itself. The cloud can help, or you can describe the thing instead.",
                 )
                 OptionCard("Keep photos on this phone", { cloud = false }, "Describe the thing when the phone can’t tell",
-                    selected = cloud == false, leading = { IconTile(Icons.Rounded.Lock, cs().primaryContainer, cs().primary) })
+                    selected = cloud == false, leading = { LeadIcon(Icons.Rounded.Lock) })
                 OptionCard("Let the cloud help", { cloud = true }, "The photo is sent to Google only to name the thing",
-                    selected = cloud == true, leading = { IconTile(Icons.Rounded.Cloud, cs().secondaryContainer, cs().onSecondaryContainer) })
+                    selected = cloud == true, leading = { LeadIcon(Icons.Rounded.Cloud) })
                 Muted("You can change this any time in Settings.")
             }
 
@@ -188,7 +188,7 @@ fun OnboardScreen(uid: String) {
                 BigButton("Not now", { finish() }, Kind.QUIET)
             }) {
                 Spacer(Modifier.height(24.dp))
-                Centered { IconTile(Icons.Rounded.PhotoCamera, cs().primaryContainer, cs().primary, 112.dp) }
+                HeroIcon(Icons.Rounded.PhotoCamera)
                 Text("Point the camera at the thing you can’t name.", style = MaterialTheme.typography.headlineMedium,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 Muted("WordLadder only looks when you press the button. Pictures aren’t saved.", center = true,
@@ -204,7 +204,7 @@ fun OnboardScreen(uid: String) {
                 Muted("It’s on their phone, under “Words found again”.")
                 CodeBoxes(code) { code = it }
                 OutlinedTextField(name, { name = it.take(24) }, Modifier.fillMaxWidth(), label = { Text("What do they call you?") },
-                    placeholder = { Text("e.g. Sam, Mum") }, singleLine = true, textStyle = MaterialTheme.typography.titleMedium,
+                    placeholder = { Text("Sam, or Mum") }, singleLine = true, textStyle = MaterialTheme.typography.titleMedium,
                     shape = RoundedCornerShape(18.dp))
                 err?.let { Error(it) }
             }
@@ -281,11 +281,11 @@ private fun LadderDemo() {
             AnimatedVisibility(shown > i, enter = fadeIn() + slideInVertically { it / 2 }) {
                 Card(Modifier.fillMaxWidth(), padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconTile(icon, cs().primaryContainer, cs().primary, 44.dp)
-                        Spacer(Modifier.width(14.dp))
+                        LeadIcon(icon)
+                        Spacer(Modifier.width(16.dp))
                         Column {
                             Eyebrow("Hint ${i + 1} · $label")
-                            Text(text, style = MaterialTheme.typography.titleMedium)
+                            Text(text, style = MaterialTheme.typography.titleLarge)
                         }
                     }
                 }
@@ -326,11 +326,12 @@ private fun CodeBoxes(code: String, onChange: (String) -> Unit) {
                         val c = code.getOrNull(i)
                         val active = i == code.length
                         Box(
-                            Modifier.weight(1f).aspectRatio(0.82f).clip(RoundedCornerShape(14.dp)).background(cs().surfaceContainerHigh)
-                                .border(2.dp, if (active) cs().primary else Color.Transparent, RoundedCornerShape(14.dp)),
+                            Modifier.weight(1f).aspectRatio(0.82f).clip(RoundedCornerShape(14.dp)).background(cs().surfaceContainerLow)
+                                .border(if (active) 2.dp else 1.dp, if (active) cs().primary else cs().outlineVariant, RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(c?.toString() ?: "", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = cs().onSurface)
+                            Text(c?.toString() ?: "", fontSize = 30.sp, fontWeight = FontWeight.Medium, color = cs().onSurface,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif)
                         }
                     }
                 }

@@ -234,11 +234,18 @@ fun OptionCard(
     }
 }
 
-/** A coloured rounded square holding an icon. */
+
+/** Plain leading icon for option cards and list rows (no coloured tile). */
 @Composable
-fun IconTile(icon: ImageVector, bg: Color, fg: Color, size: Dp = 52.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(bg), contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(size * 0.52f), tint = fg)
+fun LeadIcon(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurface) =
+    Icon(icon, null, Modifier.size(28.dp), tint = tint)
+
+/** Large icon on a soft paper circle, for screens that have no library drawing. */
+@Composable
+fun HeroIcon(icon: ImageVector) = Centered {
+    Box(Modifier.size(168.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
