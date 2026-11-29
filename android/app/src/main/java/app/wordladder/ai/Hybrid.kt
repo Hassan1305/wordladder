@@ -199,6 +199,44 @@ Answer with JSON only. Example for "kettle":
         append("Answer with JSON only, like: {\"hint1\":\"You boil water in it for tea.\",\"hint2\":\"It is silver with a black handle.\"}")
     }
 
+    @kotlinx.serialization.Serializable
+    data class MoreHints(val hints: List<String> = emptyList())
+
+    private fun moreHintsPrompt(name: String, kind: String, room: String, withPhoto: Boolean, existing: List<String>) = buildString {
+        append("You help a family write gentle word-finding hints for a person with aphasia.\n")
+        append("The word to find is \"$name\". It is a ${if (kind == "person") "person they know" else kind}")
+        if (room.isNotBlank()) append(", kept in the $room")
+        append(".\n")
+        if (withPhoto) append("The photo shows it. Use what you can see in the photo.\n")
+        append("These hints already exist:\n")
+        existing.forEach { append("- ").append(it).append('\n') }
+        append("Write 3 NEW hints that say something different from every existing hint. Each is one short sentence, max 10 words.\n")
+        if (kind == "person") append("Never guess their relationship, age or feelings. Do not say he or she unless the photo makes it clear.\n")
+        append("NEVER include the word \"$name\" or any part of it. Plain, warm, adult language. No questions.\n")
+        append("Answer with JSON only, like: {\"hints\":[\"One\",\"Two\",\"Three\"]}")
+    }
+
+    /**
+     * Three more hints that differ from [existing], same routing and photo rules as [suggestItemHints].
+     * Hints that give the name away are dropped; if none are left it tries once more.
+     */
+    suspend fun suggestMoreHints(name: String, kind: String, room: String, photo: Bitmap?, mode: InferenceMode,
+                                 existing: List<String>): Sourced<List<String>> {
+        val m = model(mode)
+        repeat(2) {
+            val prompt = moreHintsPrompt(name.trim(), kind, room, photo != null, existing)
+            val res = withTimeout(AI_TIMEOUT_MS) {
+                m.generateContent(content { if (photo != null) image(photo); text(prompt) })
+            }
+            val have = existing.map { it.trim().lowercase() }.toSet()
+            val ok = parse<MoreHints>(res.text)?.hints.orEmpty().map { it.trim().take(120) }
+                .filter { it.isNotBlank() && it.lowercase() !in have && !Validate.cueLeaksWord(it, name, false) }
+                .distinctBy { it.lowercase() }.take(3)
+            if (ok.isNotEmpty()) return Sourced(ok, res.inferenceSource.toSource())
+        }
+        throw IllegalStateException("No usable hints")
+    }
+
     /**
      * Draft two hints for a "My words" photo. With a photo it runs on the phone when it
      * can (the photo only goes to the cloud if the person allowed that); without one,

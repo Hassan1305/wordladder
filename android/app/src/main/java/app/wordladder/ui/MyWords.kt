@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
@@ -38,6 +40,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,6 +48,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +57,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +68,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.wordladder.ai.Hybrid
+import app.wordladder.data.HintPick
 import app.wordladder.data.MyItem
+import app.wordladder.data.Sourced
 import app.wordladder.data.Source
 import com.google.firebase.ai.InferenceMode
 import app.wordladder.data.MyWords
@@ -146,8 +156,10 @@ private fun AddItem(onDone: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf<String?>(null) }
     var room by remember { mutableStateOf("") }
-    var hint by remember { mutableStateOf("") }
-    var hint2 by remember { mutableStateOf("") }
+    // Any number of hints (up to 20), each with a stable key so rows keep their focus and text.
+    var rows by remember { mutableStateOf(listOf(HintRow(0), HintRow(1))) }
+    var nextKey by remember { mutableIntStateOf(2) }
+    var focusKey by remember { mutableStateOf<Int?>(null) }
     var hintSource by remember { mutableStateOf("family") }
     var suggesting by remember { mutableStateOf(false) }
     var suggestError by remember { mutableStateOf<String?>(null) }
@@ -177,9 +189,10 @@ private fun AddItem(onDone: () -> Unit) {
     }
 
     androidx.activity.compose.BackHandler(onBack = onDone)
-    val leaks = MyWords.hintLeaks(name, hint)
-    val leaks2 = MyWords.hintLeaks(name, hint2)
-    val ready = photo != null && name.isNotBlank() && kind != null && !leaks && !leaks2 && !suggesting
+    // Saving needs no hint: the first sound is always there. A hint that gives the name away blocks saving.
+    val anyLeak = rows.any { MyWords.hintLeaks(name, it.text) }
+    val ready = photo != null && name.isNotBlank() && kind != null && !anyLeak && !suggesting
+    val filled = rows.filter { it.text.isNotBlank() }
 
     // Hybrid AI: with a photo, on this phone when it can; the photo goes to the cloud only if
     // they allowed that. Without the photo (things only), just the name and kind are sent.
@@ -191,7 +204,7 @@ private fun AddItem(onDone: () -> Unit) {
         else -> null
     }
     val planNote = when {
-        kind == null -> "Gemini drafts two hints from the photo and name. You check them before saving."
+        kind == null -> "Gemini drafts hints from the photo and name. You check them before saving."
         plan == null -> "For people, the AI needs to see the photo. Allow the cloud to help with photos in Settings, or write the hints yourself."
         plan.second && plan.first == InferenceMode.ONLY_IN_CLOUD -> "Gemini looks at the photo in the cloud. It is sent to Google only for this."
         plan.second -> "Gemini Nano looks at the photo on this phone. It stays here."
@@ -206,8 +219,16 @@ private fun AddItem(onDone: () -> Unit) {
         scope.launch {
             try {
                 val small = if (withPhoto) photo?.shrink(512) else null
-                val (h, src) = Hybrid.suggestItemHints(name, k, if (MyWords.hasRoom(k)) room else "", small, mode)
-                hint = h.hint1.take(120); hint2 = h.hint2.take(120)
+                val rm = if (MyWords.hasRoom(k)) room else ""
+                val have = filled.map { it.text.trim() }
+                val (fresh, src) = if (have.isEmpty()) Hybrid.suggestItemHints(name, k, rm, small, mode)
+                    .let { s -> Sourced(listOf(s.data.hint1, s.data.hint2), s.source) }
+                else Hybrid.suggestMoreHints(name, k, rm, small, mode, have)
+                // Added after what is there; the family edits before saving.
+                val keep = filled
+                val added = fresh.map { it.trim().take(HintPick.MAX_LEN) }.filter { it.isNotBlank() }
+                    .take(HintPick.MAX_HINTS - keep.size).map { HintRow(nextKey++, it) }
+                rows = keep + added
                 hintSource = src.key; suggested = src
             } catch (e: Exception) {
                 android.util.Log.w("MyWords", "suggest", e)
@@ -227,7 +248,7 @@ private fun AddItem(onDone: () -> Unit) {
                 val k = kind ?: return@BigButton
                 scope.launch {
                     val url = withContext(Dispatchers.Default) { bmp.toJpegDataUrl() }
-                    Store.addItem(profile.circleId, profile, name, k, if (MyWords.hasRoom(k)) room else "", hint, hint2, url, hintSource)
+                    Store.addItem(profile.circleId, profile, name, k, if (MyWords.hasRoom(k)) room else "", filled.map { it.text }, url, hintSource)
                     onDone()
                 }
             }, Kind.PRIMARY, icon = Icons.Rounded.Check, enabled = ready)
@@ -291,8 +312,8 @@ private fun AddItem(onDone: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             if (suggesting) Thinking("Writing hints…")
-            else BigButton(if (suggested == null) "Suggest hints" else "Suggest again", ::suggest, icon = Icons.Rounded.AutoAwesome,
-                enabled = plan != null && name.isNotBlank() && kind != null)
+            else BigButton(if (filled.isEmpty()) "Suggest hints" else "Suggest 3 more", ::suggest, icon = Icons.Rounded.AutoAwesome,
+                enabled = plan != null && name.isNotBlank() && kind != null && filled.size < HintPick.MAX_HINTS)
             if (name.isBlank() || kind == null) Muted("Add the name and what it is first.", Modifier.padding(top = 6.dp))
             suggestError?.let { Muted(it, Modifier.padding(top = 6.dp)) }
             suggested?.let {
@@ -304,10 +325,20 @@ private fun AddItem(onDone: () -> Unit) {
                 }
             }
         }
-        HintField("First hint", hint, leaks, name,
-            if (kind == "person") "For example: She is your wife." else "For example: You boil water in it.") { hint = it }
-        HintField("Second hint", hint2, leaks2, name,
-            if (kind == "person") "For example: She has curly grey hair." else "For example: It is silver with a black handle.") { hint2 = it }
+        Muted("Leave the name out. The app adds the first sound itself. Each time, two of these are used, the ones seen longest ago.")
+        rows.forEachIndexed { n, row ->
+            HintField(
+                n + 1, row, MyWords.hintLeaks(name, row.text), name, focusKey == row.key,
+                example = if (n == 0) { if (kind == "person") "For example: She is your wife." else "For example: You boil water in it." }
+                else if (n == 1) { if (kind == "person") "For example: She has curly grey hair." else "For example: It is silver with a black handle." } else "",
+                onFocused = { focusKey = null },
+                onRemove = { rows = rows.filter { it.key != row.key } },
+            ) { t -> rows = rows.map { if (it.key == row.key) it.copy(text = t) else it } }
+        }
+        BigButton("Add a hint", {
+            val r = HintRow(nextKey++); rows = rows + r; focusKey = r.key
+        }, icon = Icons.Rounded.Add, enabled = rows.size < HintPick.MAX_HINTS,
+            note = if (rows.size >= HintPick.MAX_HINTS) "That’s the most hints for one item." else null)
 
         // Privacy
         Surface(shape = RoundedCornerShape(18.dp), color = cs.surfaceContainerHigh) {
@@ -339,19 +370,36 @@ private fun Chips(options: List<String>, selected: String?, label: (String) -> S
     }
 }
 
+/** One hint in the editor. [key] stays the same while it is edited or others are removed. */
+private data class HintRow(val key: Int, val text: String = "")
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun HintField(label: String, value: String, leaks: Boolean, name: String, example: String, onChange: (String) -> Unit) {
+private fun HintField(
+    number: Int, row: HintRow, leaks: Boolean, name: String, wantFocus: Boolean, example: String,
+    onFocused: () -> Unit, onRemove: () -> Unit, onChange: (String) -> Unit,
+) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val visible = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    // A new row gets the cursor, and the keyboard never hides the row being typed in.
+    LaunchedEffect(wantFocus) { if (wantFocus) { focus.requestFocus(); onFocused() } }
     OutlinedTextField(
-        value, { onChange(it.take(120)) }, Modifier.fillMaxWidth(),
-        label = { Text(label) },
-        placeholder = { Text(example) },
+        row.text, { onChange(it.take(HintPick.MAX_LEN)) },
+        Modifier.fillMaxWidth().focusRequester(focus).bringIntoViewRequester(visible)
+            .onFocusChanged { if (it.isFocused) scope.launch { kotlinx.coroutines.delay(300); visible.bringIntoView() } },
+        label = { Text("Hint $number") },
+        placeholder = if (example.isNotEmpty()) { { Text(example) } } else null,
         isError = leaks,
-        supportingText = {
-            if (leaks) Row(verticalAlignment = Alignment.CenterVertically) {
+        trailingIcon = {
+            IconButton(onRemove, Modifier.size(48.dp)) { Icon(Icons.Rounded.Close, "Remove hint $number") }
+        },
+        supportingText = if (leaks) { {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Warning, null, Modifier.padding(end = 6.dp))
                 Text("This gives the name away. Describe it without saying “${name.trim()}”.")
-            } else Text("Optional. Leave the name out; the app adds the first sound itself.")
-        },
+            }
+        } } else null,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
     )
 }
