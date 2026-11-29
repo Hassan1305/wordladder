@@ -32,6 +32,8 @@ export interface Prefs {
   showSourceBadge: boolean;
   /** Read each hint and the found word aloud automatically. Tapped sentences always play. */
   speakHints: boolean;
+  /** Open the result already revealed (recorded as shown). Practice ignores it. */
+  skipHints: boolean;
 }
 
 export interface Profile {
@@ -66,6 +68,8 @@ export interface DeckCard {
   word: string;
   ladder: LadderData;
   imageUrl?: string;
+  /** Set when played (from an "item:" picture), never saved. */
+  itemId?: string;
   audioUrl?: string;
 }
 
@@ -75,6 +79,7 @@ export const DEFAULT_PREFS: Prefs = {
   cloudPhotoOptIn: false,
   showSourceBadge: true,
   speakHints: true,
+  skipHints: false,
 };
 
 const code6 = () =>
@@ -246,11 +251,20 @@ export async function loadLatestDeck(circleId: string) {
   return d ? { date: d.id, ...deckData(d.data()) } : null;
 }
 
+/** Per-run ladder fields (rotation steps) are rebuilt when played, never stored. */
+function stripRuntime({ steps: _s, rotation: _r, ...rest }: LadderData): LadderData {
+  return rest;
+}
+
 export async function saveDeck(circleId: string, cards: DeckCard[], date = todayKey()) {
   await setDoc(doc(db, 'circles', circleId, 'decks', date), {
     status: 'ready',
     // Firestore rejects undefined fields: a card without a picture or voice simply omits them.
-    cards: cards.map((c) => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined))),
+    cards: cards.map((c) =>
+      Object.fromEntries(
+        Object.entries({ ...c, ladder: stripRuntime(c.ladder) }).filter(([, v]) => v !== undefined),
+      ),
+    ),
     createdAt: serverTimestamp(),
   });
 }

@@ -79,6 +79,11 @@ export function Home({ go }: { go: (s: Screen) => void }) {
             Read hints aloud
           </label>
           <label>
+            <input type="checkbox" checked={p.skipHints} onChange={(e) => setPrefs({ ...p, skipHints: e.target.checked })} />
+            Skip hints, show the word straight away
+            <small className="muted">Scan and Describe it open with the word already shown. Practice still gives hints.</small>
+          </label>
+          <label>
             <input
               type="checkbox"
               checked={p.cloudPhotoOptIn}

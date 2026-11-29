@@ -21,6 +21,20 @@ export interface LadderData {
   sentenceAlt: string;
   /** Label for the first hint when it isn't "what it's for" (e.g. a family's own hint). */
   useLabel?: string;
+  /**
+   * Family items only: the exact hints to step through (picked by rotation), ending with
+   * the first sound. Never saved to a practice deck. When absent, `cues` + cue order apply.
+   */
+  steps?: LadderStep[];
+  /** Family items only: lets the ladder remember which hints were shown. */
+  rotation?: { circleId: string; itemId: string };
+}
+
+export interface LadderStep {
+  kind: CueKind | 'hint';
+  text: string;
+  /** The family hint behind this step, for the "last shown" history. */
+  hint?: string;
 }
 
 export interface DescribeResult {

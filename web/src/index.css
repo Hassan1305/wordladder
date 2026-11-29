@@ -226,3 +226,17 @@ button.choice { justify-content: flex-start; font-size: 1.1rem; text-transform: 
 .chips legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
 .chip { min-height: 44px; padding: 8px 16px; flex: 0 0 auto; font-weight: 400; background: var(--surface); border: 1px solid var(--line); }
 .chip.on { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+
+/* Hint list editor: one row per hint, pill add button, round remove. */
+.hint-list { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.hint-list legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
+.hint-row { display: flex; align-items: flex-start; gap: 8px; }
+.hint-input { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hint-input input { font: inherit; font-size: 1.1rem; padding: 14px; min-height: 56px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: inherit; width: 100%; }
+.hint-input input[aria-invalid='true'] { border-color: var(--warn); }
+.hint-input small { font-weight: 400; }
+.round-x { flex: none; width: 56px; min-height: 56px; padding: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+.hint-tools button { min-height: 52px; padding: 8px 14px; font-size: 0.95rem; }
+.quiet-row { justify-content: center; gap: 4px; flex-wrap: wrap; }
+.quiet-row > * { flex: 0 1 auto; }
+.settings label small { flex-basis: 100%; padding-left: 36px; font-size: 0.75rem; }

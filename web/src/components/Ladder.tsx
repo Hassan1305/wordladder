@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { CueKind, LadderData } from '../ai/schemas';
+import type { CueKind, LadderData, LadderStep } from '../ai/schemas';
+import { markHintShown } from '../lib/hints';
 import { sayWord, speak } from '../lib/audio';
 import { useProfile } from '../profile';
 import { Icon, type IconName } from './Icon';
 import { WordPic } from './Pic';
 
-const CUE_ICON: Record<CueKind, IconName> = { use: 'hand', category: 'shapes', firstSound: 'type' };
-const CUE_LABEL: Record<CueKind, string> = { use: 'What it’s for', category: 'What kind of thing', firstSound: 'First sound' };
+const CUE_ICON: Record<CueKind | 'hint', IconName> = { use: 'hand', category: 'shapes', firstSound: 'type', hint: 'bulb' };
+const CUE_LABEL: Record<CueKind | 'hint', string> = {
+  hint: 'Hint', use: 'What it’s for', category: 'What kind of thing', firstSound: 'First sound' };
 
 interface Props {
   ladder: LadderData;
@@ -14,21 +16,33 @@ interface Props {
   /** level: 0..3 = found after that many hints, 4 = word revealed. */
   onDone: (level: number, found: boolean) => void;
   onNotIt?: () => void;
+  /** Open already revealed (recorded as shown). Not for practice, which is about retrieval. */
+  skipHints?: boolean;
 }
 
 /**
  * One hint per tap, least help first. The word is shown last.
  * No timers, no scores, no red error states.
  */
-export function Ladder({ ladder, cueOrder, onDone, onNotIt }: Props) {
+export function Ladder({ ladder, cueOrder, onDone, onNotIt, skipHints }: Props) {
   const [step, setStep] = useState(0); // number of cues shown
-  const [result, setResult] = useState<{ level: number; found: boolean } | null>(null);
-  const cues = cueOrder.filter((k) => ladder.cues[k]);
+  const [result, setResult] = useState<{ level: number; found: boolean } | null>(() =>
+    skipHints ? { level: 4, found: false } : null,
+  );
+  // Family items bring their own rotated steps; everything else follows the cue order.
+  const cues: LadderStep[] =
+    ladder.steps ?? cueOrder.filter((k) => ladder.cues[k]).map((k) => ({ kind: k, text: ladder.cues[k] }));
   const revealed = result !== null;
   const aloud = useProfile().profile?.prefs.speakHints ?? true;
 
   useEffect(() => {
-    if (aloud && step > 0 && !revealed) speak(ladder.cues[cues[step - 1]]);
+    if (aloud && step > 0 && !revealed) speak(cues[step - 1].text);
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Remember which family hint was shown (when reached, not when picked), for rotation.
+  useEffect(() => {
+    const s = cues[step - 1];
+    if (step > 0 && s?.hint && ladder.rotation) markHintShown(ladder.rotation.circleId, ladder.rotation.itemId, s.hint);
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -43,7 +57,7 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt }: Props) {
   return (
     <div className="ladder">
       <div className="rungs" aria-hidden>
-        {[0, 1, 2, 3].map((n) => (
+        {cues.map((_, n) => (
           <span key={n} className={'rung' + (revealed || n < step ? ' on' : '')} />
         ))}
       </div>
@@ -73,16 +87,16 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt }: Props) {
             </button>
           </div>
         )}
-        {cues.slice(0, step).map((k, n) => (
+        {cues.slice(0, step).map((c, n) => (
           <button
-            key={k}
+            key={n}
             className={'hint' + (!revealed && n === step - 1 ? ' newest' : '')}
-            onClick={() => speak(ladder.cues[k])}
+            onClick={() => speak(c.text)}
           >
-            <Icon name={CUE_ICON[k]} />
+            <Icon name={CUE_ICON[c.kind]} />
             <span>
-              <span className="lab">{CUE_LABEL[k]}</span>
-              <span className="txt">{ladder.cues[k]}</span>
+              <span className="lab">{CUE_LABEL[c.kind]}</span>
+              <span className="txt">{c.text}</span>
             </span>
             <span className="speak"><Icon name="volume" size={20} /></span>
           </button>
@@ -106,11 +120,18 @@ export function Ladder({ ladder, cueOrder, onDone, onNotIt }: Props) {
                 </button>
               )}
             </div>
-            {onNotIt && (
-              <button className="quiet" onClick={onNotIt}>
-                <Icon name="undo" size={20} /> That’s not it
-              </button>
-            )}
+            <div className="row quiet-row">
+              {step < cues.length && (
+                <button className="quiet" onClick={() => finish(false)}>
+                  <Icon name="eye" size={20} /> Show me the word
+                </button>
+              )}
+              {onNotIt && (
+                <button className="quiet" onClick={onNotIt}>
+                  <Icon name="undo" size={20} /> That’s not it
+                </button>
+              )}
+            </div>
           </>
         ) : (
           <button className="primary" onClick={() => onDone(result.level, result.found)}>

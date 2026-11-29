@@ -52,7 +52,7 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
   const pick = (word: string, room: string, kind: string) =>
     setPhase({ k: 'ladder', ladder: libraryLadder(word) ?? templateLadder(word), room, kind, pic: libraryImage(word) });
   const pickMine = (i: MyItem, room: string, kind: string) =>
-    setPhase({ k: 'ladder', ladder: itemLadder(i), room, kind, pic: i.photo });
+    setPhase({ k: 'ladder', ladder: itemLadder(i, profile?.circleId), room, kind, pic: i.photo });
 
   const done = (level: number, found: boolean) => {
     if (phase.k !== 'ladder' || !profile) return;
@@ -142,6 +142,7 @@ export function Describe({ onBack, onCamera }: { onBack: () => void; onCamera?: 
             key={phase.ladder.word}
             ladder={phase.ladder}
             cueOrder={profile?.prefs.cueOrder ?? ['use', 'category', 'firstSound']}
+            skipHints={profile?.prefs.skipHints}
             onDone={done}
             onNotIt={() => setPhase({ k: 'pick', room: phase.room, kind: phase.kind })}
           />

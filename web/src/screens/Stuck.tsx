@@ -182,6 +182,7 @@ export function Stuck({ onBack, onDescribe }: { onBack: () => void; onDescribe: 
           cueOrder={profile?.prefs.cueOrder ?? ['use', 'category', 'firstSound']}
           onDone={done}
           onNotIt={notIt}
+          skipHints={profile?.prefs.skipHints}
         />
       )}
 

@@ -17,7 +17,7 @@ import {
   type IdentifyResult,
   type LadderData,
 } from './schemas';
-import { ladderLeaks, safeParse, templateLadder } from './validate';
+import { cueLeaksWord, ladderLeaks, safeParse, templateLadder } from './validate';
 
 export type Mode = (typeof InferenceMode)[keyof typeof InferenceMode];
 export { InferenceMode };
@@ -143,4 +143,50 @@ Suggest the 4 most likely everyday English nouns, most likely first, with confid
   const data = safeParse<DescribeResult>(res.response.text());
   if (!data?.candidates?.length) throw new Error('No suggestions');
   return { data, source: res.response.inferenceSource ?? 'in_cloud' };
+}
+
+const itemHintsSchema = {
+  type: 'object',
+  properties: { hints: { type: 'array', maxItems: 3, items: { type: 'string' } } },
+  required: ['hints'],
+};
+
+export interface ItemHintRequest {
+  name: string;
+  kind: string;
+  existing: string[];
+  /** Only for people, and only when the person allowed cloud photos: the AI needs the picture. */
+  photo?: Blob;
+  mode: Mode;
+}
+
+/**
+ * "Suggest 3 more" for a family item: new hints that differ from the existing ones.
+ * Anything that gives the name away, or repeats a hint, is dropped. The family edits
+ * the result before saving.
+ */
+export async function suggestItemHints(req: ItemHintRequest): Promise<Sourced<string[]>> {
+  const model = hybridModel(req.mode, itemHintsSchema, !!req.photo);
+  const known = req.existing.length ? `Hints already written (do not repeat them):\n- ${req.existing.join('\n- ')}\n` : '';
+  const prompt = `You help a family write gentle word-finding hints for a person with aphasia.
+The word is "${req.name}" (${req.kind === 'person' ? 'a person they know' : req.kind}).${req.photo ? ' A photo of it is attached.' : ''}
+${known}Write 3 NEW hints that each describe it differently (what it is for, where it is, what it looks like, who it is, a memory).
+Rules: one short plain sentence each, max 10 words, warm adult language. NEVER include the word "${req.name}" or any part of it.`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await model.generateContent(req.photo ? [prompt, await fileToPart(req.photo)] : prompt);
+    const data = safeParse<{ hints?: unknown }>(res.response.text());
+    const seen = new Set(req.existing.map((h) => h.trim().toLowerCase()));
+    const hints = (Array.isArray(data?.hints) ? (data.hints as unknown[]) : [])
+      .filter((h): h is string => typeof h === 'string')
+      .map((h) => h.trim().slice(0, 120))
+      .filter((h) => {
+        const k = h.toLowerCase();
+        if (!h || seen.has(k) || cueLeaksWord(h, req.name, 'use')) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, 3);
+    if (hints.length) return { data: hints, source: res.response.inferenceSource ?? 'in_cloud' };
+  }
+  throw new Error('No hints');
 }

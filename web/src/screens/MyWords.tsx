@@ -1,6 +1,9 @@
 import { Icon } from '../components/Icon';
-import { useEffect, useState } from 'react';
-import { addItem, deleteItem, hasRoom, hintLeaks, KINDS, photoDataUrl, ROOMS, subscribeItems, type MyItem } from '../data/myWords';
+import { useEffect, useRef, useState } from 'react';
+import { InferenceMode, suggestItemHints } from '../ai/hybrid';
+import { SourceBadge } from '../components/SourceBadge';
+import { addItem, deleteItem, hasRoom, hintLeaks, KINDS, photoDataUrl, ROOMS, subscribeItems, updateItem, type MyItem } from '../data/myWords';
+import { MAX_HINTS, MAX_HINT_LENGTH } from '../lib/hints';
 import { useProfile } from '../profile';
 
 const KIND_LABEL = Object.fromEntries(KINDS);
@@ -12,7 +15,7 @@ const KIND_LABEL = Object.fromEntries(KINDS);
 export function MyWords({ onBack }: { onBack: () => void }) {
   const { profile } = useProfile();
   const [items, setItems] = useState<MyItem[] | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<MyItem | 'new' | null>(null);
 
   useEffect(() => {
     if (!profile) return;
@@ -20,14 +23,8 @@ export function MyWords({ onBack }: { onBack: () => void }) {
   }, [profile]);
 
   if (!profile) return null;
-  if (adding) return <AddItem onDone={() => setAdding(false)} />;
+  if (editing) return <ItemEditor item={editing === 'new' ? undefined : editing} onDone={() => setEditing(null)} />;
   const survivor = profile.role !== 'family';
-
-  const remove = (i: MyItem) => {
-    if (confirm(`Remove “${i.name}” from My words? It goes for everyone in the family group.`)) {
-      void deleteItem(profile.circleId, i.id);
-    }
-  };
 
   return (
     <section className="screen">
@@ -48,7 +45,7 @@ export function MyWords({ onBack }: { onBack: () => void }) {
       {!!items?.length && (
         <div className="my-grid">
           {items.map((i) => (
-            <button key={i.id} className="my-card" onClick={() => remove(i)} title="Tap to remove">
+            <button key={i.id} className="my-card" onClick={() => setEditing(i)} aria-label={`Edit ${i.name}`}>
               <img src={i.photo} alt="" />
               <strong>{i.name}</strong>
               <small>{KIND_LABEL[i.kind] ?? i.kind}</small>
@@ -58,23 +55,51 @@ export function MyWords({ onBack }: { onBack: () => void }) {
       )}
 
       <div className="actions">
-        <button className="primary big" onClick={() => setAdding(true)}><Icon name="photos" size={22} /> Add a photo</button>
+        <button className="primary big" onClick={() => setEditing('new')}><Icon name="photos" size={22} /> Add a photo</button>
       </div>
     </section>
   );
 }
 
-function AddItem({ onDone }: { onDone: () => void }) {
-  const { profile } = useProfile();
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState<string | null>(null);
-  const [room, setRoom] = useState('');
-  const [hint, setHint] = useState('');
-  const [busy, setBusy] = useState(false);
+interface Row {
+  id: number;
+  text: string;
+}
 
-  const leaks = hintLeaks(name, hint);
-  const ready = !!photo && !!name.trim() && !!kind && !leaks && !busy;
+function ItemEditor({ item, onDone }: { item?: MyItem; onDone: () => void }) {
+  const { profile } = useProfile();
+  const [photo, setPhoto] = useState<string | null>(item?.photo ?? null);
+  const [name, setName] = useState(item?.name ?? '');
+  const [kind, setKind] = useState<string | null>(item?.kind ?? null);
+  const [room, setRoom] = useState(item?.room ?? '');
+  const nextId = useRef(0);
+  const mk = (text = ''): Row => ({ id: nextId.current++, text });
+  const [rows, setRows] = useState<Row[]>(() => {
+    const r = (item?.hints ?? []).map((h) => mk(h));
+    while (r.length < 2) r.push(mk());
+    return r;
+  });
+  const [busy, setBusy] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [note, setNote] = useState<{ text: string; source?: string } | null>(null);
+  const focusId = useRef<number | null>(null);
+  const inputs = useRef(new Map<number, HTMLInputElement>());
+
+  // A new row takes focus and scrolls into view, so the keyboard never hides it.
+  useEffect(() => {
+    if (focusId.current === null) return;
+    const el = inputs.current.get(focusId.current);
+    focusId.current = null;
+    el?.focus();
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [rows.length]);
+
+  const person = kind === 'person';
+  const filled = rows.map((r) => r.text.trim()).filter(Boolean);
+  const leaking = new Set(rows.filter((r) => hintLeaks(name, r.text)).map((r) => r.id));
+  const ready = !!photo && !!name.trim() && !!kind && leaking.size === 0 && !busy && !suggesting;
+  const photoAllowed = !!profile?.prefs.cloudPhotoOptIn;
+  const canSuggest = !!name.trim() && !!kind && (!person || (!!photo && photoAllowed));
 
   const onFile = async (f?: File) => {
     if (!f) return;
@@ -86,10 +111,62 @@ function AddItem({ onDone }: { onDone: () => void }) {
     }
   };
 
+  const setText = (id: number, text: string) => setRows((r) => r.map((x) => (x.id === id ? { ...x, text } : x)));
+  const addRow = () => {
+    if (rows.length >= MAX_HINTS) return;
+    const row = mk();
+    focusId.current = row.id;
+    setRows((r) => [...r, row]);
+  };
+  const removeRow = (id: number) => setRows((r) => r.filter((x) => x.id !== id));
+
+  const suggest = async () => {
+    if (!photo || !kind) return;
+    setSuggesting(true);
+    setNote(null);
+    try {
+      // Things: text only, on-device first. People: the AI needs the photo, so only with the
+      // cloud-photo permission, and then only in the cloud.
+      const blob = person ? await (await fetch(photo)).blob() : undefined;
+      const { data, source } = await suggestItemHints({
+        name,
+        kind,
+        existing: filled,
+        photo: blob,
+        mode: person ? InferenceMode.ONLY_IN_CLOUD : InferenceMode.PREFER_ON_DEVICE,
+      });
+      setRows((r) => {
+        const next = [...r];
+        for (const h of data) {
+          const empty = next.find((x) => !x.text.trim());
+          if (empty) next[next.indexOf(empty)] = { ...empty, text: h };
+          else if (next.length < MAX_HINTS) next.push(mk(h));
+        }
+        return next;
+      });
+      setNote({ text: 'Added. Change anything you like before saving.', source });
+    } catch (e) {
+      console.warn('suggestItemHints', e);
+      setNote({ text: 'No suggestions just now. You can write your own, or try again later.' });
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
   const save = () => {
     if (!profile || !photo || !kind) return;
-    void addItem(profile.circleId, profile, { name, kind, room, hint, photo }).catch((e) => console.warn('addItem', e));
+    const v = { name, kind, room, hints: filled, photo };
+    const p = item ? updateItem(profile.circleId, item.id, profile, v) : addItem(profile.circleId, profile, v);
+    void p.catch((e) => console.warn('save item', e));
     onDone();
+  };
+
+  const remove = () => {
+    if (!profile || !item) return;
+    if (confirm(`Remove “${item.name}” from My words? It goes for everyone in the family group.`)) {
+      void deleteItem(profile.circleId, item.id);
+      onDone();
+    }
   };
 
   return (
@@ -97,7 +174,7 @@ function AddItem({ onDone }: { onDone: () => void }) {
       <header className="bar">
         <button className="quiet" onClick={onDone}><Icon name="back" size={22} /> Back</button>
       </header>
-      <h1 className="title">Add a photo</h1>
+      <h1 className="title">{item ? 'Edit' : 'Add a photo'}</h1>
 
       {photo ? <img className="my-photo" src={photo} alt="The photo" /> : <div className="my-photo empty" aria-hidden><Icon name="photos" size={48} /></div>}
       <div className="row">
@@ -136,26 +213,61 @@ function AddItem({ onDone }: { onDone: () => void }) {
         </fieldset>
       )}
 
-      <label className="field">
-        <span>First hint (optional)</span>
-        <input
-          value={hint}
-          maxLength={120}
-          aria-invalid={leaks}
-          placeholder={kind === 'person' ? 'For example: She is your wife.' : 'For example: You boil water in it.'}
-          onChange={(e) => setHint(e.target.value)}
-        />
-        <small className={leaks ? 'warn' : 'muted'}>
-          {leaks
-            ? `This gives the name away. Describe it without saying “${name.trim()}”.`
-            : 'Leave the name out. The app adds the first sound itself.'}
-        </small>
-      </label>
+      <fieldset className="hint-list">
+        <legend>Hints (optional)</legend>
+        <p className="muted">
+          Leave the name out. The app adds the first sound itself, and shows two hints at a time, a different pair each time.
+        </p>
+        {rows.map((r, n) => {
+          const leaks = leaking.has(r.id);
+          return (
+            <div key={r.id} className="hint-row">
+              <div className="hint-input">
+                <input
+                  ref={(el) => {
+                    if (el) inputs.current.set(r.id, el);
+                    else inputs.current.delete(r.id);
+                  }}
+                  value={r.text}
+                  maxLength={MAX_HINT_LENGTH}
+                  aria-label={`Hint ${n + 1}`}
+                  aria-invalid={leaks}
+                  placeholder={n === 0 ? (person ? 'For example: She is your wife.' : 'For example: You boil water in it.') : 'Another way to describe it'}
+                  onChange={(e) => setText(r.id, e.target.value)}
+                />
+                {leaks && <small className="warn" role="alert">This gives the name away. Describe it without saying “{name.trim()}”.</small>}
+              </div>
+              <button className="round-x" aria-label={`Remove hint ${n + 1}`} onClick={() => removeRow(r.id)}>
+                <Icon name="close" size={22} />
+              </button>
+            </div>
+          );
+        })}
+        <div className="row hint-tools">
+          <button onClick={addRow} disabled={rows.length >= MAX_HINTS}>
+            <Icon name="plus" size={22} /> Add a hint
+          </button>
+          <button onClick={() => void suggest()} disabled={!canSuggest || suggesting}>
+            <Icon name="sparkle" size={22} /> {suggesting ? 'Thinking…' : filled.length ? 'Suggest 3 more' : 'Suggest hints'}
+          </button>
+        </div>
+        {person && !photoAllowed && (
+          <p className="muted">Suggestions for people need the photo, so they are off. You can allow it in Settings.</p>
+        )}
+        {note && (
+          <p className="muted" role="status">
+            {note.text} <SourceBadge source={note.source} />
+          </p>
+        )}
+      </fieldset>
 
       <p className="muted"><Icon name="lock" size={16} /> This photo and name are shared with your family group on WordLadder, and no one else.</p>
 
       <div className="actions">
         <button className="primary big" disabled={!ready} onClick={save}><Icon name="check" size={22} /> Save</button>
+        {item && (
+          <button className="quiet" onClick={remove}><Icon name="trash" size={20} /> Remove from My words</button>
+        )}
       </div>
     </section>
   );

@@ -26,7 +26,7 @@ export async function buildDeck(
     onProgress?.(`Making a card for word ${out.length + 1} of ${words.length}…`);
     const own = mine.get(w.word.trim().toLowerCase());
     if (own) {
-      out.push({ word: own.name, ladder: itemLadder(own), imageUrl: `item:${own.id}` });
+      out.push({ word: own.name, ladder: itemLadder(own, circleId), imageUrl: `item:${own.id}` });
       continue;
     }
     // Richer cloud ladder for practice (not time-critical).
@@ -64,6 +64,7 @@ export function resolveCards(circleId: string, cards: DeckCard[]) {
   return Promise.all(
     cards.map(async (c) => ({
       ...c,
+      itemId: c.imageUrl?.startsWith('item:') ? c.imageUrl.slice(5) : undefined,
       imageUrl: await resolveDeckAsset(circleId, c.imageUrl),
       audioUrl: await resolveDeckAsset(circleId, c.audioUrl),
     })),

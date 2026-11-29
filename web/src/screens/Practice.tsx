@@ -1,8 +1,9 @@
 import { Icon } from '../components/Icon';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Ladder } from '../components/Ladder';
 import { SourceBadge } from '../components/SourceBadge';
 import { buildDeck, resolveCards } from '../data/deck';
+import { itemLadder, loadItems, type MyItem } from '../data/myWords';
 import { loadLatestDeck, logMoment, todayKey, todaysWords, type DeckCard } from '../data/store';
 import { rc } from '../firebase';
 import { playUrl } from '../lib/audio';
@@ -29,6 +30,8 @@ export function Practice({ onBack }: { onBack: () => void }) {
   const [i, setI] = useState(0);
   const [foundCount, setFoundCount] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [run, setRun] = useState(0);
+  const [mine, setMine] = useState<Map<string, MyItem>>(new Map());
 
   useEffect(() => {
     if (!profile) return;
@@ -38,6 +41,7 @@ export function Practice({ onBack }: { onBack: () => void }) {
         const [deck, words] = await Promise.all([loadLatestDeck(cid), todaysWords(cid, rc.num('max_deck_size'))]);
         setTodayCount(words.length);
         setDeckDate(deck?.date ?? null);
+        setMine(new Map((await loadItems(cid).catch(() => [])).map((x) => [x.id, x])));
         setCards(deck ? await resolveCards(cid, deck.cards) : []);
       } catch (e) {
         console.warn(e);
@@ -51,6 +55,7 @@ export function Practice({ onBack }: { onBack: () => void }) {
     setI(0);
     setFoundCount(0);
     setFinished(false);
+    setRun((n) => n + 1);
   };
 
   const build = async () => {
@@ -77,6 +82,11 @@ export function Practice({ onBack }: { onBack: () => void }) {
   };
 
   const card = cards?.[i];
+  // Family items get fresh hints every time they are played (rotation); other cards keep theirs.
+  const ladder = useMemo(() => {
+    const own = card?.itemId ? mine.get(card.itemId) : undefined;
+    return own && profile ? itemLadder(own, profile.circleId) : card?.ladder;
+  }, [card, mine, run, profile]); // eslint-disable-line react-hooks/exhaustive-deps
   const canBuild = todayCount > 0 && deckDate !== todayKey();
   const ladderOrder = profile?.prefs.cueOrder ?? ['use', 'category', 'firstSound'];
 
@@ -148,8 +158,8 @@ export function Practice({ onBack }: { onBack: () => void }) {
             <p className="flash-q">{card.imageUrl ? 'What is this?' : 'What’s the word?'}</p>
           </div>
           <Ladder
-            key={`${i}-${card.word}`}
-            ladder={card.ladder}
+            key={`${run}-${i}-${card.word}`}
+            ladder={ladder ?? card.ladder}
             cueOrder={ladderOrder}
             onDone={(level, found) => {
               if (profile) {
