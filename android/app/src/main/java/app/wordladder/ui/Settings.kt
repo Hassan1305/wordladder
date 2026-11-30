@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -40,9 +41,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.wordladder.ai.Hybrid
+import app.wordladder.ai.ModelState
 import app.wordladder.data.CueKind
 import app.wordladder.data.Role as DataRole
-import kotlinx.coroutines.launch
 
 private val ORDERS = listOf(
     listOf(CueKind.USE, CueKind.CATEGORY, CueKind.FIRST_SOUND) to "What it’s for → kind → first sound",
@@ -55,12 +56,10 @@ fun SettingsScreen() {
     val app = LocalApp.current
     val profile = app.profile ?: return
     val p = profile.prefs
-    val scope = rememberCoroutineScope()
-    var model by remember { mutableStateOf<String?>(null) }
-    var state by remember { mutableStateOf<Hybrid.DeviceState?>(null) }
+    val state by rememberModelState()
     var confirm by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
-    LaunchedEffect(Unit) { state = Hybrid.deviceState() }
+    LaunchedEffect(Unit) { Hybrid.recheck() }
 
     ScreenFrame(onBack = { app.screen = Screen.HOME }, title = "Settings") {
         Eyebrow("Hints")
@@ -105,31 +104,33 @@ fun SettingsScreen() {
         Card(Modifier.fillMaxWidth(), padding = 18.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.PhoneAndroid, null, Modifier.size(28.dp),
-                    tint = if (state == Hybrid.DeviceState.AVAILABLE) cs.primary else cs.onSurfaceVariant)
+                    tint = if (state == ModelState.Available) cs.primary else cs.onSurfaceVariant)
                 Spacer(Modifier.width(16.dp))
                 Text(
                     when (state) {
-                        null -> "Checking this phone…"
-                        Hybrid.DeviceState.AVAILABLE -> "Ready. Hints and photos stay on this phone, even offline."
-                        Hybrid.DeviceState.DOWNLOADING -> "Downloading the on-device model…"
-                        Hybrid.DeviceState.DOWNLOADABLE -> "This phone can run AI itself. Download the model once to use it offline."
-                        Hybrid.DeviceState.UNAVAILABLE -> "This phone can’t run the on-device model. The cloud is used where you allow it."
+                        ModelState.Checking -> "Checking this phone…"
+                        ModelState.Available -> "Ready. Hints and photos stay on this phone, even offline."
+                        is ModelState.Downloading -> "Getting the on-device model ready. You can keep using the app."
+                        ModelState.Downloadable -> "This phone can run AI itself. Download the model once to use it offline."
+                        is ModelState.Failed -> "This phone can run AI itself, once the model is downloaded."
+                        ModelState.Unavailable -> "This phone can’t run the on-device model. The cloud is used where you allow it."
                     },
                     style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                 )
             }
-            if (state == Hybrid.DeviceState.DOWNLOADABLE) {
-                Spacer(Modifier.padding(top = 12.dp))
-                BigButton("Download the model", {
-                    scope.launch {
-                        model = "Getting the on-device model ready…"
-                        val ok = runCatching { Hybrid.prepareOnDevice { model = it } }.getOrDefault(false)
-                        model = if (ok) "On-device model ready. Works offline." else "The download didn’t finish. Please try again on Wi-Fi."
-                        state = Hybrid.deviceState()
-                    }
-                }, icon = Icons.Rounded.Download)
+            when (val s = state) {
+                ModelState.Downloadable -> {
+                    Spacer(Modifier.padding(top = 12.dp))
+                    BigButton("Download the model", Hybrid::startDownload, icon = Icons.Rounded.Download, note = "One time, best on Wi-Fi")
+                }
+                is ModelState.Downloading -> ModelProgress(s, Modifier.padding(top = 12.dp))
+                is ModelState.Failed -> {
+                    Muted(s.message, Modifier.padding(top = 8.dp))
+                    Spacer(Modifier.padding(top = 4.dp))
+                    BigButton("Try again", Hybrid::startDownload, icon = Icons.Rounded.Refresh)
+                }
+                else -> {}
             }
-            model?.let { Muted(it, Modifier.padding(top = 8.dp)) }
         }
 
         Spacer(Modifier.padding(top = 4.dp))

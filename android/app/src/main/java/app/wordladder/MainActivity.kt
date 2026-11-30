@@ -14,4 +14,10 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         setContent { WordLadderRoot() }
     }
+
+    /** Back in the foreground: notice a model that was downloaded elsewhere (e.g. by another app). */
+    override fun onStart() {
+        super.onStart()
+        app.wordladder.ai.Hybrid.recheck()
+    }
 }

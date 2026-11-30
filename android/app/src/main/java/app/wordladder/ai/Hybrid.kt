@@ -17,12 +17,21 @@ import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.InferenceMode
 import com.google.firebase.ai.InferenceSource
 import com.google.firebase.ai.OnDeviceConfig
-import com.google.firebase.ai.OnDeviceModelStatus
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -57,57 +66,125 @@ object Hybrid {
             ?: Regex("\\{[\\s\\S]*\\}").find(text)?.value?.let { runCatching { json.decodeFromString<T>(it) }.getOrNull() }
     }
 
-    // ---- On-device model status (Settings > Prepare on-device model) --------------
+    // ---- On-device model status, shared by Onboarding, Scan, Home and Settings ------
 
-    enum class DeviceState { UNAVAILABLE, DOWNLOADABLE, DOWNLOADING, AVAILABLE }
+    private const val CHECK_TIMEOUT_MS = 20_000L
+    private const val WATCH_EVERY_MS = 15_000L
+
+    /** Outlives screens and onboarding steps, so a download keeps going while the person moves on. */
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val lock = Any()
+    private var checkJob: Job? = null
+    private var downloadJob: Job? = null
+    private var watchJob: Job? = null
+
+    private val _model = MutableStateFlow<ModelState>(ModelState.Checking)
+
+    /** Where the on-device model stands. Collect it with collectAsState() in the UI. */
+    val model: StateFlow<ModelState> = _model.asStateFlow()
 
     /**
-     * Whether this phone can run the on-device model, checked once at start-up.
-     * The SDK's own check can take minutes on phones without AICore, so every request
-     * picks its mode from this answer instead of making the person wait on each one.
+     * Whether this phone can run the on-device model right now. The SDK's own check can
+     * take minutes on phones without AICore, so every request picks its mode from this
+     * answer instead of making the person wait on each one.
      */
     @Volatile var onDeviceReady: Boolean = false
         private set
 
+    private fun publish(s: ModelState) {
+        _model.value = s
+        onDeviceReady = s == ModelState.Available
+    }
+
+    private fun downloadRunning() = synchronized(lock) { downloadJob?.isActive == true }
+
+    /** Start-up check (20 s timeout; no answer means "can't run it" until a later check says otherwise). */
     suspend fun checkDevice() {
         val t0 = System.currentTimeMillis()
-        val state = withTimeoutOrNull(20_000) { deviceState() } ?: DeviceState.UNAVAILABLE
-        onDeviceReady = state == DeviceState.AVAILABLE
-        Log.i(TAG, "on-device model: $state (${System.currentTimeMillis() - t0} ms)")
+        startCheck().join()
+        Log.i(TAG, "on-device model: ${_model.value} (${System.currentTimeMillis() - t0} ms)")
+    }
+
+    /** Check again, e.g. when the app comes back to the foreground. Cheap to call often. */
+    fun recheck() { startCheck() }
+
+    private fun startCheck(): Job = synchronized(lock) {
+        checkJob?.takeIf { it.isActive }?.let { return it }
+        downloadJob?.takeIf { it.isActive }?.let { return it }
+        appScope.launch {
+            val fresh = withTimeoutOrNull(CHECK_TIMEOUT_MS) { status() }
+                ?: if (_model.value == ModelState.Checking) ModelState.Unavailable else null
+            if (fresh != null && !downloadRunning()) {
+                publish(ModelState.merge(_model.value, fresh))
+                if (_model.value is ModelState.Downloading) watchSystemDownload()
+            }
+        }.also { checkJob = it }
+    }
+
+    private suspend fun status(): ModelState = runCatching {
+        ModelState.from(model(InferenceMode.PREFER_ON_DEVICE).onDeviceExtension?.checkStatus())
+    }.getOrElse { Log.w(TAG, "checkStatus", it); ModelState.Unavailable }
+
+    /** The phone is already downloading the model on its own: look again now and then until it's done. */
+    private fun watchSystemDownload() { synchronized(lock) {
+        if (watchJob?.isActive == true) return
+        watchJob = appScope.launch {
+            while (true) {
+                delay(WATCH_EVERY_MS)
+                if (downloadRunning()) return@launch
+                val s = withTimeoutOrNull(CHECK_TIMEOUT_MS) { status() } ?: continue
+                if (downloadRunning()) return@launch
+                if (s is ModelState.Downloading) continue
+                if (s == ModelState.Available) runCatching { model(InferenceMode.PREFER_ON_DEVICE).onDeviceExtension?.warmUp() }
+                publish(ModelState.merge(_model.value, s))
+                return@launch
+            }
+        }
+    } }
+
+    /**
+     * Download the on-device model in the background. Safe to call more than once: a
+     * running download is left alone. Progress and the result arrive through [model].
+     */
+    fun startDownload() { synchronized(lock) {
+        if (downloadJob?.isActive == true) return
+        val cur = _model.value
+        if (cur == ModelState.Available || cur == ModelState.Unavailable || cur == ModelState.Checking) return
+        watchJob?.cancel()
+        publish(ModelState.Downloading())
+        downloadJob = appScope.launch { publish(runDownload()) }
+    } }
+
+    private suspend fun runDownload(): ModelState {
+        try {
+            val ext = model(InferenceMode.PREFER_ON_DEVICE).onDeviceExtension ?: return ModelState.Failed()
+            var total = 0L
+            var ok = false
+            if (status() == ModelState.Available) ok = true
+            else ext.download().collect { s ->
+                when (s) {
+                    is DownloadStatus.DownloadStarted -> { total = s.bytesToDownload; publish(ModelState.downloading(0, total)) }
+                    is DownloadStatus.DownloadInProgress -> publish(ModelState.downloading(s.totalBytesDownloaded, total))
+                    is DownloadStatus.DownloadCompleted -> ok = true
+                    is DownloadStatus.DownloadFailed -> Log.w(TAG, "download failed", s.exception)
+                    else -> {}
+                }
+            }
+            // Look again afterwards: the flow can end without a final word.
+            val after = withTimeoutOrNull(CHECK_TIMEOUT_MS) { status() }
+            if (!ok && after != ModelState.Available) return ModelState.Failed()
+            runCatching { ext.warmUp() }
+            return ModelState.Available
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "download", e)
+            return ModelState.Failed()
+        }
     }
 
     /** Text requests: on the phone when it can, otherwise straight to the cloud. */
     fun textMode() = if (onDeviceReady) InferenceMode.PREFER_ON_DEVICE else InferenceMode.ONLY_IN_CLOUD
-
-    suspend fun deviceState(): DeviceState = runCatching {
-        when (model(InferenceMode.PREFER_ON_DEVICE).onDeviceExtension?.checkStatus()) {
-            OnDeviceModelStatus.AVAILABLE -> DeviceState.AVAILABLE
-            OnDeviceModelStatus.DOWNLOADING -> DeviceState.DOWNLOADING
-            OnDeviceModelStatus.DOWNLOADABLE -> DeviceState.DOWNLOADABLE
-            else -> DeviceState.UNAVAILABLE
-        }
-    }.getOrElse { Log.w(TAG, "checkStatus", it); DeviceState.UNAVAILABLE }
-
-    /** Download the on-device model, reporting progress as text. Returns true when ready. */
-    suspend fun prepareOnDevice(onProgress: (String) -> Unit): Boolean {
-        val ext = model(InferenceMode.PREFER_ON_DEVICE).onDeviceExtension ?: return false
-        if (deviceState() == DeviceState.AVAILABLE) return true
-        var total = 0L
-        var ok = false
-        ext.download().collect { s ->
-            when (s) {
-                is DownloadStatus.DownloadStarted -> { total = s.bytesToDownload; onProgress("Downloading the on-device model…") }
-                is DownloadStatus.DownloadInProgress -> onProgress(
-                    if (total > 0) "Downloading the on-device model ${s.totalBytesDownloaded * 100 / total}%" else "Downloading the on-device model…",
-                )
-                is DownloadStatus.DownloadCompleted -> ok = true
-                is DownloadStatus.DownloadFailed -> ok = false
-                else -> {}
-            }
-        }
-        if (ok) { runCatching { ext.warmUp() }; onDeviceReady = true }
-        return ok
-    }
 
     // ---- Step 1: photo -> candidate words ------------------------------------------
 

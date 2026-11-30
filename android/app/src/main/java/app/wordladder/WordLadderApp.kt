@@ -11,5 +11,6 @@ class WordLadderApp : Application() {
         Library.init(this)
         Speech.init(this)
         app.wordladder.data.HintHistory.init(this)
+        app.wordladder.ui.ModelBannerPrefs.init(this)
     }
 }
