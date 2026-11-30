@@ -114,6 +114,8 @@ fun HomeScreen() {
                 Arrow()
             }
         }
+        // Only while this phone could run the model but hasn't got it; gone once dismissed or ready.
+        ModelBanner()
         Eyebrow(if (survivor) "Your progress" else "Their progress", Modifier.padding(top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Stat(
