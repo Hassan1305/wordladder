@@ -12,17 +12,17 @@ Built for Google #BuildHybridAI 2026 with **Firebase AI Logic** hybrid inference
 
 | Feature | Where it runs | Inference mode | Why |
 |---|---|---|---|
-| Identify object from webcam photo | On-device (Gemini Nano in Chrome) | `ONLY_ON_DEVICE`, or `PREFER_ON_DEVICE` if the user opts in to cloud | Fast, works offline, the photo stays on the device |
+| Identify object from a photo | On-device (Gemini Nano on the phone, or in Chrome on the web) | `ONLY_ON_DEVICE`, or `PREFER_ON_DEVICE` if the user opts in to cloud | Fast, works offline, the photo stays on the device |
 | Cue ladder (text) | On-device first | `PREFER_ON_DEVICE`, with a built-in template if that fails | Short text, needs to work offline |
-| "Describe it" tiles → candidate words | On-device first | `PREFER_ON_DEVICE` | Offline fallback when there's no photo |
-| "Ask the cloud" for a photo | Cloud | `ONLY_IN_CLOUD`, asked per photo | Only with explicit consent |
+| "Describe it" (where it is → what kind → tap its picture) | On the device, no AI | Library pictures and hand-written hints | Works with no photo and no connection |
+| "Ask the cloud" for a photo | Cloud | `ONLY_IN_CLOUD`, for that one photo | Only with explicit consent |
 | Practice deck ladder | Cloud first | `PREFER_IN_CLOUD` | Not urgent, so we use the higher-quality model |
 | Practice deck illustration (Nano Banana) | Cloud | cloud model | Image generation isn't available on-device. It is drawn from a **text description**, never from the photo |
 | Practice deck audio (Gemini TTS) | Cloud | cloud model | Natural voice, saved with the deck |
-| Picture library (77 everyday words + 10 tiles) | Cloud, generated once | Nano Banana | Bundled as static files, so cards and picture choices work offline and without image quota |
-| Word voice clips (77 words) | Cloud, generated once | Gemini TTS | The revealed word is spoken in a natural voice even offline |
+| Picture library (140 everyday words + 10 tiles) | Cloud, generated once | Nano Banana | Bundled as static files, so cards and picture choices work offline and without image quota |
+| Word voice clips (140 words) | Cloud, generated once | Gemini TTS | The revealed word is spoken in a natural voice even offline |
 
-Code: [`web/src/ai/hybrid.ts`](web/src/ai/hybrid.ts) (hybrid models), [`web/src/ai/cloudMedia.ts`](web/src/ai/cloudMedia.ts) (image and TTS). The app shows a small badge saying whether each result was produced on-device or in the cloud. It uses `response.inferenceSource` and can be switched off in Settings.
+Code: [`web/src/ai/hybrid.ts`](web/src/ai/hybrid.ts) (hybrid models), [`web/src/ai/cloudMedia.ts`](web/src/ai/cloudMedia.ts) (image and TTS). The app shows a small badge (**On device**, **Cloud** or **Built-in**) saying where each result came from. It uses `response.inferenceSource` and can be switched off in Settings.
 
 ## Firebase products
 
@@ -30,8 +30,8 @@ Code: [`web/src/ai/hybrid.ts`](web/src/ai/hybrid.ts) (hybrid models), [`web/src/
 - **App Check**: enabled for AI Logic (basic enforcement). Sideloaded Android builds use the App Check debug provider with a dedicated test token; the web app uses reCAPTCHA Enterprise when a key is configured.
 - **Auth**: anonymous sign-in. Family members join with an invite code.
 - **Firestore**: circles, stuck moments (text only), per-word progress, decks, wins, and generated deck files. Uses the persistent offline cache, so saving a stuck word works with no connection and syncs later.
-- **Remote Config**: model IDs, confidence threshold, deck size, and feature flags.
-- **Hosting**: the web app, installable as a PWA.
+- **Remote Config**: model IDs, deck size, and feature flags.
+- **Hosting**: configured for the web app, installable as a PWA.
 - Cloud Storage is optional (`VITE_DECK_STORAGE=storage`). By default deck files live in Firestore, so the app runs on the free Spark plan.
 
 ## Works offline
@@ -46,8 +46,10 @@ Only the evening deck needs the cloud. The app says so plainly when it is offlin
 
 ## Privacy
 
-- Photos are processed in memory and are never saved or uploaded. The only exception is when the user taps "Ask the cloud", which clearly says the photo will be sent.
-- The cloud receives only text: the word, its category, and a short visual description.
+- Photos stay on the device by default; onboarding asks where photos should go. A photo is sent to Google only if the user allows it: once, with "Ask the cloud" (which says the photo will be sent), or with the "Let the cloud help with photos" setting.
+- On Android, your own photo of a word is kept on the phone as your practice picture. It is not uploaded.
+- My words photos are stored in your family group's private Firestore space, readable only by its members.
+- Practice cards are made from text only (the word, its category and a short description), never from a photo.
 - The app uses pseudonyms only ("Dad", "Sam"). The repo and the demo contain no real personal data.
 
 ## Run locally
@@ -71,7 +73,7 @@ Requirements: Node 20+. For on-device AI you also need desktop Chrome 139+ on ha
 
 ## Picture library
 
-[`web/public/library`](web/public/library) holds a picture and a short voice clip for 77 everyday words (kettle, glasses, keys…), plus pictures for the "Describe it" tiles. They were generated once with Nano Banana and Gemini TTS through Firebase AI Logic, using the same code paths as the app ([`web/src/dev/LibraryPage.tsx`](web/src/dev/LibraryPage.tsx)).
+[`web/public/library`](web/public/library) holds a picture, a short voice clip and hand-written hints for 140 everyday words (kettle, glasses, keys…), plus pictures for the "Describe it" tiles. They were generated once with Nano Banana and Gemini TTS through Firebase AI Logic, using the same code paths as the app ([`web/src/dev/LibraryPage.tsx`](web/src/dev/LibraryPage.tsx)).
 
 - Practice cards use a library picture when one exists and only call Nano Banana for other words.
 - "Is it one of these?" choices show the picture next to each word.
