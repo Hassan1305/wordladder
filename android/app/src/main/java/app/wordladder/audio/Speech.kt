@@ -33,7 +33,7 @@ object Speech {
         }
     }
 
-    /** Speak text with the phone voice. Gated by Remote Config until organisers confirm OS TTS. */
+    /** Speak text with the phone voice. Can be switched off with the `use_os_tts` Remote Config flag. */
     fun speak(text: String, onDone: (() -> Unit)? = null) {
         if (!Fb.rc.bool("use_os_tts") || !ready || text.isBlank()) { onDone?.invoke(); return }
         stopPlayer()

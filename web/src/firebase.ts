@@ -68,7 +68,7 @@ export const mediaAi = getAI(mediaApp, { backend: new GoogleAIBackend() });
 export const remoteConfig = getRemoteConfig(app);
 remoteConfig.settings.minimumFetchIntervalMillis = env.DEV ? 60_000 : 3_600_000;
 remoteConfig.defaultConfig = {
-  // TODO(day 1): confirm exact model IDs in the Firebase console.
+  // Defaults; the live values can be changed in Remote Config without a release.
   cloud_text_model: 'gemini-3.5-flash-lite',
   image_model: 'gemini-3.1-flash-image-preview',
   tts_model: 'gemini-3.1-flash-tts-preview',
@@ -77,7 +77,7 @@ remoteConfig.defaultConfig = {
   cue_order: '["use","category","firstSound"]',
   max_deck_size: 8,
   cloud_photo_fallback: true,
-  // OS speech synthesis for instant offline playback. Pending organiser confirmation.
+  // The device's own speech voice, for instant offline playback of hints.
   use_os_tts: true,
 };
 

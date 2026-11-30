@@ -23,7 +23,7 @@ export function pcmToWav(pcm: Uint8Array<ArrayBuffer>, sampleRate: number): Blob
 
 /**
  * Speak text with the OS voice for instant, offline playback.
- * Gated by Remote Config until organisers confirm OS TTS is allowed.
+ * Can be switched off with the `use_os_tts` Remote Config flag.
  */
 export function speak(text: string) {
   if (!rc.bool('use_os_tts') || !('speechSynthesis' in window)) return;
