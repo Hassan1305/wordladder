@@ -120,3 +120,16 @@ appcheck.debugToken=...   # registered in Firebase console > App Check > Manage 
 ```
 
 then `cd android && ./gradlew assembleRelease`. The APK is in `app/build/outputs/apk/release/`.
+
+## Try it: Android release build
+
+A ready-to-install release build is in [`releases/`](releases/) (`WordLadder-1.0.0.apk`, SHA-256 in `WordLadder-1.0.0.apk.sha256`).
+
+1. Download the APK to an Android phone (Android 8 or newer).
+2. Open it and allow "Install unknown apps" for your browser or file manager when Android asks.
+3. Open WordLadder and tap **Try the demo**. The demo account is made up and the copy is yours alone.
+
+Notes for testers:
+- The build is signed with the debug key, so Android may show an "unknown app" warning. It is meant for testing, not the Play Store.
+- Gemini Nano runs on supported phones only (for example Pixel 9). If your phone supports it, the app offers a one-time model download; otherwise it uses the cloud when you allow it, or you can use Describe it. The badge on each result says where the AI ran: **On device**, **Cloud** or **Built-in**.
+- Verify the download: `shasum -a 256 WordLadder-1.0.0.apk` should match the `.sha256` file.
