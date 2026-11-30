@@ -37,9 +37,12 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FrontHand
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.RecordVoiceOver
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -66,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.wordladder.ai.Hybrid
+import app.wordladder.ai.ModelState
 import app.wordladder.audio.Speech
 import app.wordladder.data.Demo
 import app.wordladder.data.Prefs
@@ -97,6 +101,8 @@ fun OnboardScreen(uid: String) {
     var busyText by remember { mutableStateOf("Setting up…") }
     var err by remember { mutableStateOf<String?>(null) }
     var made by remember { mutableStateOf<Profile?>(null) }
+    val model by rememberModelState()
+    var later by remember { mutableStateOf(false) }
 
     fun go(s: Step) { history = history + step; step = s; err = null }
     fun back() { Speech.stop(); history.lastOrNull()?.let { step = it; history = history.dropLast(1) }; err = null }
@@ -172,14 +178,14 @@ fun OnboardScreen(uid: String) {
                 BigButton("Continue", { go(Step.CAMERA) }, Kind.PRIMARY, enabled = cloud != null)
             }) {
                 Question("Where should your photos go?")
-                Muted(
-                    if (Hybrid.onDeviceReady) "This phone can recognise things by itself, even offline."
-                    else "This phone can’t recognise photos by itself. The cloud can help, or you can describe the thing instead.",
-                )
+                PhoneStatusCard(model, later, onLater = { later = true })
                 OptionCard("Keep photos on this phone", { cloud = false }, "Describe the thing when the phone can’t tell",
                     selected = cloud == false, leading = { LeadIcon(Icons.Rounded.Lock) })
                 OptionCard("Let the cloud help", { cloud = true }, "The photo is sent to Google only to name the thing",
                     selected = cloud == true, leading = { LeadIcon(Icons.Rounded.Cloud) })
+                if (model != ModelState.Available && model != ModelState.Unavailable) {
+                    Muted("“Keep photos on this phone” works fully once the model is ready.")
+                }
                 Muted("You can change this any time in Settings.")
             }
 
@@ -237,6 +243,50 @@ private fun Error(text: String) =
     Card(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.tertiaryContainer) {
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
     }
+
+/**
+ * What this phone can do with photos by itself, from the shared on-device model state.
+ * A download started here keeps going in the background while onboarding continues.
+ * Never claims on-device processing unless the model is actually ready.
+ */
+@Composable
+private fun PhoneStatusCard(state: ModelState, later: Boolean, onLater: () -> Unit) {
+    val ready = state == ModelState.Available
+    Card(Modifier.fillMaxWidth(), padding = 16.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LeadIcon(Icons.Rounded.PhoneAndroid, tint = if (ready) cs().primary else cs().onSurfaceVariant)
+            Spacer(Modifier.width(14.dp))
+            Text(
+                when (state) {
+                    ModelState.Checking -> "Checking this phone…"
+                    ModelState.Available -> "This phone reads photos by itself, even offline."
+                    ModelState.Downloadable ->
+                        if (later) "This phone can do it all by itself once the model is downloaded. You can do that later in Settings."
+                        else "This phone can do it all by itself. Download the model once (best on Wi-Fi)."
+                    is ModelState.Downloading -> "Getting the on-device model ready. You can carry on."
+                    is ModelState.Failed -> state.message
+                    ModelState.Unavailable ->
+                        "This phone can’t run the on-device model. You can describe things, or let the cloud help if you allow it."
+                },
+                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
+            )
+        }
+        when (state) {
+            ModelState.Downloadable -> if (!later) {
+                Spacer(Modifier.height(12.dp))
+                BigButton("Download now", Hybrid::startDownload, icon = Icons.Rounded.Download)
+                Spacer(Modifier.height(8.dp))
+                BigButton("Later", onLater, Kind.QUIET)
+            }
+            is ModelState.Downloading -> ModelProgress(state, Modifier.padding(top = 12.dp))
+            is ModelState.Failed -> {
+                Spacer(Modifier.height(12.dp))
+                BigButton("Try again", Hybrid::startDownload, icon = Icons.Rounded.Refresh)
+            }
+            else -> {}
+        }
+    }
+}
 
 /** Cover illustration, promise, and the two ways in. */
 @Composable
