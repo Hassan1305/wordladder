@@ -38,8 +38,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
@@ -49,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +76,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.wordladder.Fb
 import app.wordladder.ai.Hybrid
+import app.wordladder.ai.ModelState
 import app.wordladder.data.IdentifyResult
 import app.wordladder.data.LadderData
 import app.wordladder.data.Moment
@@ -147,14 +151,24 @@ fun StuckScreen() {
     }
 
     // The photo stays on the phone unless the person opted in to cloud fallback.
+    fun onDeviceMode() = if (profile.prefs.cloudPhotoOptIn) InferenceMode.PREFER_ON_DEVICE else InferenceMode.ONLY_ON_DEVICE
+
     fun usePhoto(b: Bitmap) {
         photo = b
         when {
-            Hybrid.onDeviceReady -> identify(
-                if (profile.prefs.cloudPhotoOptIn) InferenceMode.PREFER_ON_DEVICE else InferenceMode.ONLY_ON_DEVICE,
-            )
+            Hybrid.onDeviceReady -> identify(onDeviceMode())
             profile.prefs.cloudPhotoOptIn -> identify(InferenceMode.ONLY_IN_CLOUD)
             else -> phase = StuckPhase.AskCloud("This phone can’t recognise photos by itself.")
+        }
+    }
+
+    // "Get on-device mode": once the download finishes, read the same photo again on this phone.
+    val model by rememberModelState()
+    var waitingForModel by remember { mutableStateOf(false) }
+    LaunchedEffect(model, waitingForModel) {
+        if (waitingForModel && model == ModelState.Available && phase is StuckPhase.AskCloud && photo != null) {
+            waitingForModel = false
+            identify(onDeviceMode())
         }
     }
 
@@ -231,7 +245,17 @@ fun StuckScreen() {
                         BigButton("Ask the cloud", { identify(InferenceMode.ONLY_IN_CLOUD) }, icon = Icons.Rounded.Cloud,
                             note = "This photo will be sent to Google to name it")
                     }
-                    BigButton("Take another photo", { phase = StuckPhase.Camera }, Kind.QUIET, icon = Icons.Rounded.Refresh)
+                    if (photo != null && ModelState.offerOnScan(model)) when (model) {
+                        is ModelState.Downloading -> {}
+                        is ModelState.Failed -> BigButton("Try the download again", {
+                            waitingForModel = true; Hybrid.startDownload()
+                        }, icon = Icons.Rounded.Download, note = "Then this photo is read on this phone")
+                        else -> BigButton("Get on-device mode", {
+                            waitingForModel = true; Hybrid.startDownload()
+                        }, icon = Icons.Rounded.PhoneAndroid, note = "One-time download, best on Wi-Fi")
+                    }
+                    BigButton("Take another photo", { waitingForModel = false; phase = StuckPhase.Camera }, Kind.QUIET,
+                        icon = Icons.Rounded.Refresh)
                 }
                 is StuckPhase.Saved -> {
                     BigButton("Another word", { phase = StuckPhase.Camera }, Kind.PRIMARY, icon = Icons.Rounded.PhotoCamera)
@@ -254,6 +278,14 @@ fun StuckScreen() {
                 photo?.let { PhotoThumb(it) }
                 Prompt(p.reason)
                 Muted("You can describe it with a few taps instead.")
+                if (photo != null) when (val m = model) {
+                    is ModelState.Downloading -> {
+                        ModelProgress(m)
+                        if (waitingForModel) Muted("When it’s ready, I’ll read this photo on this phone.")
+                    }
+                    is ModelState.Failed -> Muted(m.message)
+                    else -> {}
+                }
             }
             is StuckPhase.Saved -> Saved(p.word, p.found)
             StuckPhase.Camera -> {}
