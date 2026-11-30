@@ -27,7 +27,7 @@ Code: [`web/src/ai/hybrid.ts`](web/src/ai/hybrid.ts) (hybrid models), [`web/src/
 ## Firebase products
 
 - **AI Logic**: all inference, using the Gemini Developer API backend.
-- **App Check**: protects AI Logic. reCAPTCHA Enterprise in production; a registered debug token for the judging build.
+- **App Check**: enabled for AI Logic (basic enforcement). Sideloaded Android builds use the App Check debug provider with a dedicated test token; the web app uses reCAPTCHA Enterprise when a key is configured.
 - **Auth**: anonymous sign-in. Family members join with an invite code.
 - **Firestore**: circles, stuck moments (text only), per-word progress, decks, wins, and generated deck files. Uses the persistent offline cache, so saving a stuck word works with no connection and syncs later.
 - **Remote Config**: model IDs, confidence threshold, deck size, and feature flags.
@@ -63,7 +63,7 @@ Requirements: Node 20+. For on-device AI you also need desktop Chrome 139+ on ha
    ```bash
    cd web && npm install && npm run dev
    ```
-4. Open the console and copy the App Check debug token. Add it in Firebase console → App Check → Manage debug tokens.
+4. If you enforce App Check on your own project, copy the App Check debug token from the console output and register it in Firebase console → App Check → Manage debug tokens.
 5. Deploy the rules and hosting (Firebase CLI):
    ```bash
    npx firebase-tools deploy --only firestore:rules,hosting

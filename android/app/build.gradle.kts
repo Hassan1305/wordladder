@@ -30,7 +30,7 @@ android {
         buildConfigField("String", "FIREBASE_PROJECT_ID", prop("firebase.projectId"))
         buildConfigField("String", "FIREBASE_SENDER_ID", prop("firebase.senderId"))
         buildConfigField("String", "FIREBASE_STORAGE_BUCKET", prop("firebase.storageBucket"))
-        // Registered App Check debug token, so sideloaded builds (judges) can reach the cloud.
+        // Dedicated App Check debug token for sideloaded test builds (value comes from local.properties, not from source).
         buildConfigField("String", "APPCHECK_DEBUG_TOKEN", prop("appcheck.debugToken"))
     }
 
